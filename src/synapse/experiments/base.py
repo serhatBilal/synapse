@@ -75,7 +75,11 @@ def register_experiment[E: type[Experiment]](name: str) -> Any:
 
 # Modules whose import registers built-in experiments. Imported on demand by the runner, so
 # importing synapse.experiments.base never pulls in model code.
-BUILTIN_MODULES = ("synapse.experiments.smoke",)
+BUILTIN_MODULES = (
+    "synapse.experiments.smoke",
+    "synapse.experiments.multitask",
+    "synapse.experiments.sequential",
+)
 
 
 def get_experiment(name: str) -> type[Experiment]:

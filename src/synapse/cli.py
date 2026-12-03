@@ -54,6 +54,10 @@ def main(argv: list[str] | None = None) -> int:
     p_rep = sub.add_parser("reproduce", help="re-run a run from its stored config and seed")
     p_rep.add_argument("run_dir", type=Path)
 
+    p_report = sub.add_parser("report", help="aggregate finished runs into a markdown report")
+    p_report.add_argument("dirs", type=Path, nargs="+")
+    p_report.add_argument("--out", type=Path, required=True)
+
     args = parser.parse_args(argv)
     configure_console()
 
@@ -71,6 +75,12 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         return 0 if ok else 1
+
+    if args.command == "report":
+        from synapse.evaluation.report import write_report
+
+        print(write_report(args.dirs, args.out))
+        return 0
 
     from synapse.experiments import runner
 
