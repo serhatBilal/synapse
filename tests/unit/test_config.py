@@ -74,5 +74,10 @@ def test_yaml_roundtrip(tmp_path: Path) -> None:
 
 def test_repo_configs_validate() -> None:
     root = Path(__file__).resolve().parents[2]
-    for path in (root / "configs" / "exp").glob("*.yaml"):
-        load_config(path)
+    from synapse.experiments.base import get_experiment
+
+    paths = list((root / "configs" / "exp").glob("*.yaml"))
+    assert paths
+    for path in paths:
+        cfg = load_config(path)
+        get_experiment(cfg.experiment).Params.model_validate(cfg.params)

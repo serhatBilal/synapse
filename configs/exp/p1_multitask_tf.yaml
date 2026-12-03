@@ -1,0 +1,38 @@
+# Phase 1 multitask experiment, Transformer: can each task family be learned, and does the
+# model generalise to unseen inputs, longer inputs, held-out rule parameters and held-out
+# compositions?
+name: p1_multitask_tf
+experiment: multitask
+description: All four task families trained jointly; generalisation measured on held-out data.
+device: {device: cuda, precision: fp32}
+reproducibility: {seeds: [42, 123, 456], deterministic: true, allow_dirty_git: false}
+tracking: {mlflow: true, mlflow_uri: "sqlite:///mlruns.db"}
+checkpoint: {every_n_steps: 2000, keep_last: 1}
+params:
+  model: {kind: transformer, d_model: 128, n_layers: 4, n_heads: 4, d_ff: 512, max_seq_len: 32}
+  train_tasks:
+    - {family: transform, op: reverse}
+    - {family: transform, op: caesar3}
+    - {family: transform, op: rotate1}
+    - {family: transform, op: swap_pairs}
+    - {family: transform, op: sort}
+    # every primitive appears as outer and as inner in some trained composition
+    - {family: compose, outer: reverse, inner: caesar3}
+    - {family: compose, outer: caesar3, inner: rotate1}
+    - {family: compose, outer: rotate1, inner: swap_pairs}
+    - {family: compose, outer: swap_pairs, inner: reverse}
+    - {family: sequence, rule: arith, holdout_theta: [3, 7]}
+    - {family: sequence, rule: geom, holdout_theta: [5, 11]}
+    - {family: sequence, rule: fib}
+    - {family: induction, rule: shift, holdout_theta: [4, 9]}
+    - {family: induction, rule: lookup}
+  eval_tasks:
+    # compositions never trained on
+    - {family: compose, outer: rotate1, inner: reverse}
+    - {family: compose, outer: caesar3, inner: swap_pairs}
+  steps: 8000
+  batch_size: 128
+  optim: {name: adamw, lr: 0.001, grad_clip: 1.0}
+  schedule: {name: cosine, warmup_steps: 200, min_lr_ratio: 0.1}
+  eval_every: 500
+  eval_size: 500

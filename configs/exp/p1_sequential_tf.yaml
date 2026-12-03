@@ -1,0 +1,29 @@
+# Phase 1 sequential-learning experiment, Transformer.
+# The method is chosen per run: --set params.method=naive|replay|ewc|joint|independent
+name: p1_sequential_tf
+experiment: sequential
+description: >
+  Four string transformations learned in sequence; compares naive fine-tuning, replay, EWC,
+  cumulative joint training and independent models under the same task sequence and seeds.
+device: {device: cuda, precision: fp32}
+reproducibility: {seeds: [42, 123, 456], deterministic: true, allow_dirty_git: false}
+tracking: {mlflow: true, mlflow_uri: "sqlite:///mlruns.db"}
+checkpoint: {keep_last: 2}
+params:
+  model: {kind: transformer, d_model: 128, n_layers: 4, n_heads: 4, d_ff: 512, max_seq_len: 32}
+  tasks:
+    - {family: transform, op: reverse}
+    - {family: transform, op: caesar3}
+    - {family: transform, op: rotate2}
+    - {family: transform, op: swap_pairs}
+  method: naive
+  steps_per_task: 1500
+  batch_size: 128
+  optim: {name: adamw, lr: 0.001, grad_clip: 1.0}
+  reset_optimizer: true
+  replay_capacity: 2000
+  replay_fraction: 0.5
+  ewc_lambda: 100.0      # overridden by the value selected on the tuning seed
+  ewc_samples: 200
+  eval_every: 250
+  eval_size: 500
