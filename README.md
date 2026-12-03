@@ -4,8 +4,10 @@ A long-term research platform for **experiential and continual learning**: can a
 verified experience into persistent, transferable capability without catastrophic forgetting?
 The full specification is in [`synapse.md`](synapse.md).
 
-**Current status:** Phase 0 (research infrastructure) is complete. Phase 1 (Neural Research
-Engine) has not started. No learning results exist yet. See [`ROADMAP.md`](ROADMAP.md).
+**Current status:** Phase 0 (infrastructure) and Phase 1 (Neural Research Engine) are complete,
+with documented gaps. First results: sequential-learning baselines and multitask generalisation
+on synthetic tasks ([`EXPERIMENTS.md`](EXPERIMENTS.md), [`reports/phase1/`](reports/phase1/)).
+Phase 2 (experience and knowledge system) has not started. See [`ROADMAP.md`](ROADMAP.md).
 
 ## Setup
 
@@ -26,6 +28,14 @@ uv run synapse run configs/exp/smoke.yaml --set params.steps=500 --set device.de
 uv run synapse resume    runs/<name>/<sweep>/seed_<s>     # continue an interrupted run
 uv run synapse reproduce runs/<name>/<sweep>/seed_<s>     # re-run from stored config + seed
 uv run mlflow ui --backend-store-uri sqlite:///mlruns.db  # browse runs (optional)
+```
+
+Phase 1 programme (about 1.5 h on a GTX 1650):
+
+```bash
+scripts/run_phase1.sh            # EWC tuning, sequential (5 methods x 3 seeds), multitask, reports
+scripts/run_phase1_controls.sh   # single-task controls
+uv run synapse report runs/p1_sequential_tf --out reports/my_report.md
 ```
 
 Runs refuse to start from a git tree with uncommitted changes unless

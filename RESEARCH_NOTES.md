@@ -14,9 +14,23 @@ Contribution, limitations and relevance fields will be filled in as each paper i
 | Riemannian Walk for Incremental Learning | Chaudhry et al. | ECCV, 2018 | arXiv:1801.10112 | forgetting measure | no |
 | Efficient Lifelong Learning with A-GEM | Chaudhry et al. | ICLR, 2019 | arXiv:1812.00420 | A-GEM baseline | no |
 | Continual Learning Through Synaptic Intelligence | Zenke, Poole, Ganguli | ICML, 2017 | arXiv:1703.04200 | SI baseline | no |
+| Limitations of the Empirical Fisher Approximation for Natural Gradient Descent | Kunstner, Balles, Hennig | NeurIPS, 2019 | arXiv:1905.12558 | possible explanation of the P1-SEQ EWC result | no |
+| In-context Learning and Induction Heads | Olsson et al. | Transformer Circuits Thread, 2022 | transformer-circuits.pub | the lookup task requires induction-head-like circuits; abrupt transitions seen in P1 | no |
 
 ## Hypotheses (untested)
 
 - H-DT (dual timescale, `synapse.md` §7): fast isolated parameters followed by validated slow
   consolidation improve the retention/transfer trade-off compared with replay or EWC alone.
   Requires Phase 1 baselines first.
+
+## Observations from Phase 1 that motivate hypotheses
+
+- Abrupt, seed-dependent transitions (geom at ~2000 steps in multitask; shift and fib succeed in
+  some seeds and not others) suggest that "sample efficiency" must be reported as a distribution
+  over seeds, not a mean.
+- arith is learned alone but not in a 14-task mixture at the same budget (P1-CTRL). Hypothesis
+  to test: gradient conflict between task families delays or prevents rule formation. Measure
+  per-task gradient cosine similarity during multitask training before proposing any method.
+- EWC with the empirical Fisher gave no protection when old tasks were fit to near-zero loss.
+  Relevant to the dual-timescale hypothesis (H-DT): consolidation strength cannot be read off
+  the empirical Fisher alone in this regime.
