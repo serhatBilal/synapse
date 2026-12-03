@@ -1,0 +1,58 @@
+[project]
+name = "synapse"
+version = "0.1.0"
+description = "SYNAPSE: research platform for experiential and continual learning"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "torch==2.15.0",
+    "numpy>=2.0",
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+    "safetensors>=0.4",
+    "mlflow>=2.15",
+    "matplotlib>=3.8",
+    "scipy>=1.13",
+]
+
+[project.scripts]
+synapse = "synapse.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "types-PyYAML"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/synapse"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "gpu: requires a CUDA device",
+    "slow: longer integration tests",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/synapse/cli.py" = ["E402"]  # env vars must be set before imports
+"tests/conftest.py" = ["E402"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+packages = ["synapse"]
+ignore_missing_imports = true
+# torch exposes several unannotated functions (backward, is_initialized, ...)
+disallow_untyped_calls = false

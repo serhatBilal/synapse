@@ -1,0 +1,21 @@
+# Infrastructure smoke test: exercises runner, seeding, checkpoints, tracking.
+name: smoke
+experiment: smoke_regression
+description: Teacher-student regression; verifies the Phase 0 run pipeline end to end.
+device:
+  device: auto
+  precision: fp32
+reproducibility:
+  seeds: [42, 123, 456]
+  deterministic: true
+  allow_dirty_git: false
+tracking:
+  mlflow: true
+  mlflow_uri: sqlite:///mlruns.db
+checkpoint:
+  every_n_steps: 50
+  keep_last: 2
+params:
+  steps: 200
+  batch_size: 64
+  lr: 0.01

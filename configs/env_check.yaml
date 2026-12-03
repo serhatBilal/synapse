@@ -1,0 +1,6 @@
+# Reference values measured on the development machine (2026-12-03), for comparison with
+# `synapse env-check` output. Not read by code.
+gpu: NVIDIA GeForce GTX 1650 (TU117, cc 7.5, 3.63 GiB visible)
+driver: 595.99.02
+torch: 2.15.0+cu132
+matmul_tflops_4096: {fp32: 1.76, bf16: 1.68, fp16: 0.42}

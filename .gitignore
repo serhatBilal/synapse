@@ -1,0 +1,16 @@
+# environment
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+# experiment artifacts (reproducible from configs; never committed)
+runs/
+mlruns/
+mlruns.db
+mlartifacts/
+*.safetensors
+*.pt
+data/generated/
