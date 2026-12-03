@@ -138,8 +138,8 @@ def test_sequential_all_methods_consistent(tmp_path: Path) -> None:
     text = out.read_text()
     for method in ("naive", "replay", "ewc", "joint", "independent"):
         assert f"| {method} | acc |" in text
-    assert (tmp_path / "report" / "sequential_R.png").is_file()
-    assert (tmp_path / "report" / "sequential_curves.png").is_file()
+    assert (tmp_path / "report" / "seq_sequential_R.png").is_file()
+    assert (tmp_path / "report" / "seq_sequential_curves.png").is_file()
 
 
 @pytest.mark.parametrize("method", ["replay", "ewc", "independent"])

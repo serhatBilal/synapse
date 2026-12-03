@@ -83,7 +83,7 @@ def _style(ax: Any) -> None:
     ax.set_axisbelow(True)
 
 
-def sequential_report(records: Sequence[RunRecord], out_dir: Path) -> str:
+def sequential_report(records: Sequence[RunRecord], out_dir: Path, prefix: str) -> str:
     runs = [r for r in records if r.experiment == "sequential" and r.status == "completed"]
     if not runs:
         return ""
@@ -164,7 +164,7 @@ def sequential_report(records: Sequence[RunRecord], out_dir: Path) -> str:
         color=INK,
     )
     fig.tight_layout()
-    path = out_dir / "sequential_R.png"
+    path = out_dir / f"{prefix}_sequential_R.png"
     fig.savefig(path, dpi=150)
     plt.close(fig)
     lines += [f"![accuracy matrices]({path.name})", ""]
@@ -196,10 +196,18 @@ def sequential_report(records: Sequence[RunRecord], out_dir: Path) -> str:
         fontsize=7, frameon=False, loc="center left", bbox_to_anchor=(1.0, 0.5), labelcolor=INK_2
     )
     fig.tight_layout()
-    path = out_dir / "sequential_curves.png"
+    path = out_dir / f"{prefix}_sequential_curves.png"
     fig.savefig(path, dpi=150)
     plt.close(fig)
-    lines += [f"![retention curves]({path.name})", ""]
+    lines += [
+        f"![retention curves]({path.name})",
+        "",
+        "Validation exact match during training (mean over seeds); dotted lines mark task "
+        "switches. For `independent`, curves follow the model currently being trained; earlier "
+        "tasks are kept by their own models, so their drop in this figure is not forgetting "
+        "(see the accuracy matrix).",
+        "",
+    ]
     return "\n".join(lines)
 
 
@@ -247,6 +255,7 @@ def write_report(paths: Sequence[Path], out: Path) -> Path:
             + ", ".join(str(r.run_dir) for r in failed),
             "",
         ]
-    parts += [sequential_report(records, out.parent), multitask_report(records)]
+    # figure names carry the report name, so several reports can share one directory
+    parts += [sequential_report(records, out.parent, out.stem), multitask_report(records)]
     out.write_text("\n".join(p for p in parts if p is not None))
     return out
