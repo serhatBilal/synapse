@@ -4,6 +4,7 @@ synapse env-check [--device auto|cuda|cpu]
 synapse run CONFIG.yaml [--set key.path=value ...]
 synapse resume RUN_DIR
 synapse reproduce RUN_DIR
+synapse fm list | fm download NAME [NAME ...] | fm verify NAME
 """
 
 from __future__ import annotations
@@ -58,8 +59,15 @@ def main(argv: list[str] | None = None) -> int:
     p_report.add_argument("dirs", type=Path, nargs="+")
     p_report.add_argument("--out", type=Path, required=True)
 
+    p_fm = sub.add_parser("fm", help="foundation models: list, download (explicit), verify")
+    p_fm.add_argument("action", choices=["list", "download", "verify"])
+    p_fm.add_argument("names", nargs="*")
+
     args = parser.parse_args(argv)
     configure_console()
+
+    if args.command == "fm":
+        return _fm(args.action, args.names)
 
     if args.command == "env-check":
         from synapse.diagnostics import run_env_check
@@ -92,6 +100,32 @@ def main(argv: list[str] | None = None) -> int:
         _print_results([runner.resume_run(args.run_dir)])
     elif args.command == "reproduce":
         _print_results(runner.reproduce_run(args.run_dir))
+    return 0
+
+
+def _fm(action: str, names: list[str]) -> int:
+    from synapse.foundation import registry
+
+    if action == "list":
+        for spec in registry.CATALOG.values():
+            try:
+                registry.load_manifest(spec, verify=False)
+                state = "downloaded"
+            except registry.ModelNotAvailableError:
+                state = "not downloaded"
+            print(f"{spec.name:14} {spec.short:58} {spec.params_m:5}M {spec.license:11} {state}")
+        return 0
+    if not names:
+        print("give at least one model name (see: synapse fm list)", file=sys.stderr)
+        return 2
+    for name in names:
+        spec = registry.get_spec(name)
+        if action == "download":
+            manifest = registry.download(spec)
+        else:
+            manifest = registry.load_manifest(spec, verify=True)
+        size = sum((registry.local_dir(spec) / f).stat().st_size for f in manifest.files)
+        print(json.dumps({"name": name, "digest": manifest.digest, "mib": round(size / 2**20)}))
     return 0
 
 

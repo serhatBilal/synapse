@@ -80,6 +80,7 @@ BUILTIN_MODULES = (
     "synapse.experiments.multitask",
     "synapse.experiments.sequential",
     "synapse.experiments.collect",
+    "synapse.experiments.fm_probe",
 )
 
 

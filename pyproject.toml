@@ -13,6 +13,8 @@ dependencies = [
     "mlflow>=2.15",
     "matplotlib>=3.8",
     "scipy>=1.13",
+    "transformers>=4.45",
+    "huggingface-hub>=0.25",
 ]
 
 [project.scripts]

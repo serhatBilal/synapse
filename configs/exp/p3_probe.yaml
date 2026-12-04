@@ -1,0 +1,30 @@
+# Phase 3 model selection (spec section 11): measured VRAM, compatibility and few-shot
+# capability of each downloaded candidate on the GTX 1650, one model in memory at a time.
+# Models must have been downloaded explicitly first: synapse fm download <name>
+name: p3_probe
+experiment: fm_probe
+description: Foundation-model candidates, measured memory/compatibility/capability on this GPU.
+device: {device: cuda, precision: fp32}
+reproducibility: {seeds: [42], deterministic: true, allow_dirty_git: false}
+tracking: {mlflow: true, mlflow_uri: "sqlite:///mlruns.db"}
+checkpoint: {every_n_steps: null, keep_last: 1}
+params:
+  candidates: [smollm2-135m, smollm2-360m, qwen2.5-0.5b, qwen3-0.6b]
+  precisions: [fp32, fp16]
+  eval_size: 50
+  shots: 3
+  max_new_tokens: 24
+  batch_size: 16
+  long_prompt_tokens: 1024
+  long_prompt_batch: 4
+  lora: {r: 8, alpha: 16, dropout: 0.0, target_modules: [q_proj, v_proj]}
+  adaptation: {steps: 5, batch_size: 8, warmup_steps: 0, max_seq_len: 512}
+  tasks:
+    - {family: transform, op: reverse}
+    - {family: transform, op: caesar3}
+    - {family: transform, op: sort}
+    - {family: compose, outer: reverse, inner: caesar3}
+    - {family: sequence, rule: arith, holdout_theta: [3, 7]}
+    - {family: sequence, rule: fib}
+    - {family: induction, rule: shift, holdout_theta: [4, 9]}
+    - {family: induction, rule: lookup}
