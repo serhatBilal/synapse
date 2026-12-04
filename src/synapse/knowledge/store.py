@@ -8,6 +8,7 @@ One database file holds logically separate tables:
 ``skills``         skill library: versioned skills, key ``(id, version)``
 ``skill_events``   lifecycle transitions with reason and evidence
 ``edges``          provenance graph: ``src --relation--> dst``
+``decisions``      learning-controller decisions (Phase 4), in order
 =================  ==============================================================
 
 Triggers reject every ``UPDATE`` and ``DELETE``: revisions, status changes and deprecations
@@ -73,8 +74,24 @@ CREATE TABLE IF NOT EXISTS edges (
     PRIMARY KEY (src, relation, dst)
 );
 CREATE INDEX IF NOT EXISTS ix_edges_dst ON edges (dst);
+CREATE TABLE IF NOT EXISTS decisions (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT UNIQUE NOT NULL,
+    type TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    rule TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    record TEXT NOT NULL
+);
 """
-_APPEND_ONLY_TABLES = ("meta", "experiences", *VERSIONED_TABLES, "skill_events", "edges")
+_APPEND_ONLY_TABLES = (
+    "meta",
+    "experiences",
+    *VERSIONED_TABLES,
+    "skill_events",
+    "edges",
+    "decisions",
+)
 
 
 class AppendOnlyError(RuntimeError):
@@ -230,16 +247,24 @@ class KnowledgeStore:
             h.update(f"ev|{row};".encode())
         for row in self.execute("SELECT src, relation, dst FROM edges ORDER BY src, relation, dst"):
             h.update(f"edge|{row};".encode())
+        # Decisions were added in Phase 4 without a schema bump (the table is additive); stores
+        # without decisions keep the digest they had before.
+        for (record,) in self.execute("SELECT record FROM decisions ORDER BY seq"):
+            h.update(f"decision|{_strip_time(record)};".encode())
         return h.hexdigest()
 
     def counts(self) -> dict[str, int]:
         out = {}
         for table in ("experiences", *VERSIONED_TABLES, "skill_events", "edges"):
             out[table] = int(self.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+        n_decisions = int(self.execute("SELECT COUNT(*) FROM decisions").fetchone()[0])
+        if n_decisions:
+            out["decisions"] = n_decisions
         return out
 
 
 def _strip_time(record: str) -> str:
     data = json.loads(record)
     data.pop("created_at", None)
+    data.pop("timing", None)  # wall-clock measurements (decisions)
     return canonical_json(data)

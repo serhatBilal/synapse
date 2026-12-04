@@ -1,0 +1,39 @@
+# Phase 4 deliverable: sequential learning driven by the hybrid learning controller.
+# Same four string tasks and per-update budget as P1-SEQ (1500 steps, batch 128), plus a
+# revisit of the first task. Training data is the admitted experience in episodic memory.
+# Modes (one per run): --set params.mode=controlled|naive|replay
+name: p4_controlled
+experiment: controlled
+description: Hybrid learning controller vs uncontrolled updates on a four-task stream with a revisit.
+device: {device: cuda, precision: fp32}
+reproducibility: {seeds: [42, 123, 456], deterministic: true, allow_dirty_git: false}
+tracking: {mlflow: true, mlflow_uri: "sqlite:///mlruns.db"}
+checkpoint: {keep_last: null}
+params:
+  model: {kind: transformer, d_model: 128, n_layers: 4, n_heads: 4, d_ff: 512, max_seq_len: 32}
+  tasks:
+    - {family: transform, op: reverse}
+    - {family: transform, op: caesar3}
+    - {family: transform, op: rotate2}
+    - {family: transform, op: swap_pairs}
+  stream: [transform/reverse, transform/caesar3, transform/rotate2, transform/swap_pairs, transform/reverse]
+  mode: controlled
+  experience: {train: 5000, val: 200, mislabelled: 50}
+  skills: true
+  batch_size: 128
+  optim: {name: adamw, lr: 0.001, grad_clip: 1.0}
+  decision_val_size: 500
+  test_size: 500
+  policy:
+    min_batch_reliability: 0.9
+    min_skill_evidence: 50
+    target_accuracy: 0.95
+    min_train_evidence: 500
+    min_expected_value: 0.1
+    strategies: [naive, replay]
+    skip_harmful_strategies: true
+    steps_per_attempt: 1500
+    max_steps_per_event: 3000
+    replay_fraction: 0.5
+    min_gain: 0.2
+    protected_tolerance: 0.05

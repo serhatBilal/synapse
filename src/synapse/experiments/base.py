@@ -82,6 +82,7 @@ BUILTIN_MODULES = (
     "synapse.experiments.collect",
     "synapse.experiments.fm_probe",
     "synapse.experiments.fm_adapt",
+    "synapse.experiments.controlled",
 )
 
 
