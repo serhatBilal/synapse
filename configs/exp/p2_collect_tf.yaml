@@ -1,0 +1,36 @@
+# Phase 2 deliverable: record and organise verified experience.
+# The Phase 1 multitask Transformer (each seed uses the checkpoint trained with the same seed)
+# attempts every task; records are validated by the reference solvers and stored in episodic
+# memory; performance statements and string skills are derived. Task specs must be identical to
+# the ones the model was trained with (same hold-outs, same lengths).
+name: p2_collect_tf
+experiment: collect
+description: Experience collection, validation, semantic statements and skill lifecycle on the P1-MT Transformer.
+device: {device: cuda, precision: fp32}
+reproducibility: {seeds: [42, 123, 456], deterministic: true, allow_dirty_git: false}
+tracking: {mlflow: true, mlflow_uri: "sqlite:///mlruns.db"}
+checkpoint: {every_n_steps: null, keep_last: 1}
+params:
+  source_run: runs/p1_multitask_tf/20261203T225802219663Z-56cfb3b8
+  examples: {train: 500, val: 200, test: 200, test_length: 200, test_theta: 200}
+  skill_policy: {min_examples: 100, min_accuracy: 1.0}
+  skill_validation_size: 200
+  skill_test_size: 500
+  tasks:
+    - {family: transform, op: reverse}
+    - {family: transform, op: caesar3}
+    - {family: transform, op: rotate1}
+    - {family: transform, op: swap_pairs}
+    - {family: transform, op: sort}
+    - {family: compose, outer: reverse, inner: caesar3}
+    - {family: compose, outer: caesar3, inner: rotate1}
+    - {family: compose, outer: rotate1, inner: swap_pairs}
+    - {family: compose, outer: swap_pairs, inner: reverse}
+    - {family: sequence, rule: arith, holdout_theta: [3, 7]}
+    - {family: sequence, rule: geom, holdout_theta: [5, 11]}
+    - {family: sequence, rule: fib}
+    - {family: induction, rule: shift, holdout_theta: [4, 9]}
+    - {family: induction, rule: lookup}
+    # compositions the model never trained on (P1-MT eval tasks)
+    - {family: compose, outer: rotate1, inner: reverse}
+    - {family: compose, outer: caesar3, inner: swap_pairs}

@@ -79,6 +79,7 @@ BUILTIN_MODULES = (
     "synapse.experiments.smoke",
     "synapse.experiments.multitask",
     "synapse.experiments.sequential",
+    "synapse.experiments.collect",
 )
 
 

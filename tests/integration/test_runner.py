@@ -150,7 +150,9 @@ def test_mlflow_mirror(tmp_path: Path) -> None:
     import mlflow
 
     client = mlflow.MlflowClient(tracking_uri=uri)
-    runs = client.search_runs([client.get_experiment_by_name("smoke_test").experiment_id])
+    experiment = client.get_experiment_by_name("smoke_test")
+    assert experiment is not None
+    runs = client.search_runs([experiment.experiment_id])
     assert len(runs) == 1 and runs[0].info.status == "FINISHED"
     assert runs[0].data.tags["seed"] == "3"
     jsonl = [json.loads(x) for x in (r.run_dir / "metrics.jsonl").read_text().splitlines()]
