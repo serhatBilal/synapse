@@ -60,7 +60,13 @@ class ModelRef(StrictModel):
 
     @property
     def node(self) -> str:
-        return f"checkpoint:{self.checkpoint_id}" if self.checkpoint_id else f"model:{self.name}"
+        """Provenance node. Checkpoint ids such as ``step_00008000`` repeat across runs, so the
+        node also carries the weights digest, which identifies the exact parameters."""
+        if self.checkpoint_id and self.weights_digest:
+            return f"checkpoint:{self.checkpoint_id}@{self.weights_digest[:16]}"
+        if self.checkpoint_id:
+            return f"checkpoint:{self.checkpoint_id}"
+        return f"model:{self.name}"
 
 
 class Provenance(StrictModel):

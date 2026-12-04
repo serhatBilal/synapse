@@ -92,7 +92,9 @@ def test_collect_end_to_end(tmp_path: Path, model: str) -> None:
     with KnowledgeBase(res.run_dir / "knowledge.db") as kb:
         for stmt in kb.semantic.current("verified"):
             trace = kb.trace(stmt.node)
-            assert trace.of_kind("checkpoint") == [f"checkpoint:{s['model']['checkpoint_id']}"]
+            m = s["model"]
+            node = f"checkpoint:{m['checkpoint_id']}@{m['weights_digest'][:16]}"
+            assert trace.of_kind("checkpoint") == [node]
             assert trace.of_kind("run") == [f"run:{res.run_id}"]
         approved = kb.skills.current("approved")
         assert all(sk.last_verification == "passed" for sk in approved)
