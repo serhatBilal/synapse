@@ -1,6 +1,6 @@
 # SYNAPSE — Phase 3 Plan: Foundation Model Engine
 
-Status: in progress (started 2026-12-04). The user approved downloading and using a suitable
+Status: complete (2026-12-04); results P3-PROBE and P3-ADAPT in `EXPERIMENTS.md`. The user approved downloading and using a suitable
 small open-weight model, on condition that the choice is reported.
 
 Spec scope (`synapse.md` §14, Phase 3): select a compatible small pretrained model; inference

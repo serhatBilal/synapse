@@ -4,11 +4,12 @@ A long-term research platform for **experiential and continual learning**: can a
 verified experience into persistent, transferable capability without catastrophic forgetting?
 The full specification is in [`synapse.md`](synapse.md).
 
-**Current status:** Phases 0 (infrastructure), 1 (Neural Research Engine) and 2 (experience and
-knowledge system) are implemented and verified; Phase 1 has documented gaps. Results so far:
-sequential-learning baselines, multitask generalisation and verified experience collection on
-synthetic tasks ([`EXPERIMENTS.md`](EXPERIMENTS.md), [`reports/`](reports/)). Next: Phase 3
-(foundation model engine). See [`ROADMAP.md`](ROADMAP.md).
+**Current status:** Phases 0 (infrastructure), 1 (Neural Research Engine), 2 (experience and
+knowledge system) and 3 (Foundation Model Engine, on Qwen2.5-0.5B-Instruct) are implemented and
+verified; each has documented limitations. Results so far: sequential-learning baselines,
+multitask generalisation, verified experience collection and LoRA adaptation of a small
+pretrained model on synthetic tasks ([`EXPERIMENTS.md`](EXPERIMENTS.md), [`reports/`](reports/)).
+Next: Phase 4 (learning controller). See [`ROADMAP.md`](ROADMAP.md).
 
 ## Setup
 
@@ -46,6 +47,16 @@ uv run synapse run configs/exp/p2_collect_tf.yaml   # experiences, statements, s
 uv run synapse report runs/p2_collect_tf --out reports/phase2/tf.md
 ```
 
+Phase 3 (models are never downloaded implicitly; about 1.5 h for 3 seeds on a GTX 1650):
+
+```bash
+uv run synapse fm list                      # catalog, pinned revisions, local status
+uv run synapse fm download qwen2.5-0.5b     # ~1 GB into models/ (gitignored), with SHA-256 manifest
+uv run synapse fm verify qwen2.5-0.5b
+uv run synapse run configs/exp/p3_probe.yaml   # model selection probe (needs all 4 candidates)
+uv run synapse run configs/exp/p3_adapt.yaml   # base vs LoRA-adapted, 3 seeds
+```
+
 Each run's knowledge store is `runs/<name>/<sweep>/seed_<s>/knowledge.db` (SQLite, append-only);
 open it with `synapse.knowledge.base.KnowledgeBase`.
 
@@ -63,3 +74,4 @@ Runs refuse to start from a git tree with uncommitted changes unless
 | [`CHANGELOG.md`](CHANGELOG.md) | changes per version |
 | [`PLAN_PHASE0_1.md`](PLAN_PHASE0_1.md) | environment assessment and Phase 0/1 plan |
 | [`PLAN_PHASE2.md`](PLAN_PHASE2.md) | Phase 2 plan |
+| [`PLAN_PHASE3.md`](PLAN_PHASE3.md) | Phase 3 plan (foundation model engine) |

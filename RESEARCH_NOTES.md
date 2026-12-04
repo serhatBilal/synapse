@@ -40,3 +40,13 @@ Contribution, limitations and relevance fields will be filled in as each paper i
 - EWC with the empirical Fisher gave no protection when old tasks were fit to near-zero loss.
   Relevant to the dual-timescale hypothesis (H-DT): consolidation strength cannot be read off
   the empirical Fisher alone in this regime.
+
+## Observations from Phase 3
+
+- LoRA on Qwen2.5-0.5B raised exact match on held-out examples of trained tasks (test mean
+  0.08 → 0.44), but the two untrained compositions of trained primitives stayed at ≈ 0 and
+  length generalisation was partial (P3-ADAPT). Adaptation here fits task distributions; it
+  is not a general capability. Hypothesis to test in Phase 5: skills stored as verified
+  programs (Phase 2 DSL) compose where adapted weights do not.
+- The pretrained model's few-shot ability on these tasks is low (P3-PROBE, mean EM ≈ 0.1), so
+  most of the measured competence after adaptation is learned during adaptation, not elicited.

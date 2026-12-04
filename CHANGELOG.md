@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 — 2026-12-04 — Phase 3
+
+### Added
+- `synapse.foundation`: model registry (pinned catalog, explicit download, SHA-256 manifest);
+  `FoundationModel` inference engine (local-only, Hub kernels and remote code disabled, greedy
+  KV-cache decoding); text codec `text/v1`; few-shot prompting from the train split; LoRA;
+  adapter store; controlled adaptation with memory preflight and base-digest check.
+- CLI `synapse fm list|download|verify`.
+- Experiments `fm_probe` and `fm_adapt`; configs `p3_probe.yaml`, `p3_adapt.yaml`; results
+  P3-PROBE and P3-ADAPT (`reports/phase3/`); report sections for both.
+- Dependencies: transformers, huggingface-hub.
+
+### Fixed during development
+- transformers fetched and compiled Hub kernels when the model entered training mode; disabled.
+- Out-of-memory on 151k-vocabulary models: `generate` kept full score tensors and training
+  computed logits for every position; replaced by an own decoding loop and completion-only loss.
+
 ## 0.3.0 — 2026-12-04 — Phase 2
 
 ### Added

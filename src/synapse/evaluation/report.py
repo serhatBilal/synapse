@@ -302,6 +302,113 @@ def collect_report(records: Sequence[RunRecord]) -> str:
     return "\n".join(lines)
 
 
+def probe_report(records: Sequence[RunRecord]) -> str:
+    """Phase 3 ``fm_probe`` runs: one row per model and precision."""
+    runs = [r for r in records if r.experiment == "fm_probe" and r.status == "completed"]
+    if not runs:
+        return ""
+    lines = [
+        "## Foundation-model selection probe (Phase 3)",
+        "",
+        "Memory is peak allocated by PyTorch (MiB). Exact match: 3-shot, val split, base model, "
+        "mean over tasks.",
+        "",
+        "| model/precision | loaded | eval peak | long-prompt peak | LoRA train peak | "
+        "s/step | gen tok/s | mean EM | agree w/ fp32 |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for r in sorted(runs, key=lambda r: r.run_dir.name):
+        for key, row in r.summary["probe"].items():
+            if "error" in row:
+                lines.append(f"| {key} | {row['error'].split(':')[0]} | | | | | | | |")
+                continue
+            agree = row.get("agreement_with_fp32")
+            lines.append(
+                f"| {key} | {row['mem_loaded_mib']} | {row['mem_peak_eval_mib']} | "
+                f"{row['mem_peak_long_prompt_mib']} | {row['mem_peak_train_mib']} | "
+                f"{row['train_s_per_step']} | {row['gen_tokens_per_s']} | "
+                f"{row['mean_exact_match']:.3f} | {'' if agree is None else f'{agree:.3f}'} |"
+            )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def fm_adapt_report(records: Sequence[RunRecord]) -> str:
+    """Phase 3 ``fm_adapt`` runs: base vs adapted exact match on the same prompts."""
+    runs = [r for r in records if r.experiment == "fm_adapt" and r.status == "completed"]
+    if not runs:
+        return ""
+    by_name: dict[str, list[RunRecord]] = defaultdict(list)
+    for r in runs:
+        by_name[r.name].append(r)
+    lines = ["## Foundation model: base vs LoRA-adapted (Phase 3)", ""]
+    for name, rs in sorted(by_name.items()):
+        rs = sorted(rs, key=lambda r: r.seed)
+        m = rs[0].summary["model"]
+        lines += [
+            f"### {name}",
+            "",
+            f"Model `{m['repo']}` ({m['precision']}), seeds {', '.join(str(r.seed) for r in rs)}.",
+            "",
+            "| seed | adapter params | steps | loss first → last | train peak MiB | "
+            "base unchanged | adapter-off = base |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for r in rs:
+            a, c = r.summary["adapter"], r.summary["consistency"]
+            lines.append(
+                f"| {r.seed} | {a['trainable_params']} | {a['steps']} | "
+                f"{a['loss_first']:.3f} → {a['loss_last']:.3f} | "
+                f"{'-' if a['peak_mib'] is None else round(a['peak_mib'])} | "
+                f"{a['base_unchanged']} | {c['adapter_off_matches_base']} "
+                f"({c['prompts_checked']} prompts) |"
+            )
+        res0 = rs[0].summary["results"]
+        groups: dict[str, list[str]] = defaultdict(list)
+        for key, v in res0.items():
+            split = key.split("/", 1)[0]
+            groups[f"{'trained' if v['trained'] else 'untrained'} tasks, {split}"].append(key)
+        lines += [
+            "",
+            "Mean exact match over task groups (each seed averages its tasks first):",
+            "",
+            "| group | tasks | base | adapted | delta | delta per seed |",
+            "|---|---|---|---|---|---|",
+        ]
+        for group, keys in sorted(groups.items()):
+            base = [float(np.mean([r.summary["results"][k]["base"] for k in keys])) for r in rs]
+            ad = [float(np.mean([r.summary["results"][k]["adapted"] for k in keys])) for r in rs]
+            delta = [b - a for a, b in zip(base, ad, strict=True)]
+            fb, fa, fd = (_fmt(aggregate(x), x) for x in (base, ad, delta))
+            lines.append(
+                f"| {group} | {len(keys)} | {fb[0]} | {fa[0]} | {fd[0]} {fd[1]} | {fd[2]} |"
+            )
+        lines += [
+            "",
+            "Per split/task (mean over seeds; parse rate = share of answers in the expected "
+            "format):",
+            "",
+            "| split/task | trained | base | adapted | delta per seed | base parse | "
+            "adapted parse |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for key, v in res0.items():
+            vals = [r.summary["results"][key] for r in rs]
+            mean = {
+                f: float(np.mean([x[f] for x in vals]))
+                for f in vals[0]
+                if f != "trained" and isinstance(vals[0][f], int | float)
+            }
+            deltas = ", ".join(f"{x['delta']:+.2f}" for x in vals)
+            lines.append(
+                f"| {key} | {'yes' if v['trained'] else 'no'} | {mean['base']:.3f} | "
+                f"{mean['adapted']:.3f} | {deltas} | {mean['base_parse_rate']:.2f} | "
+                f"{mean['adapted_parse_rate']:.2f} |"
+            )
+        lines.append("")
+    return "\n".join(lines)
+
+
 def write_report(paths: Sequence[Path], out: Path) -> Path:
     records = collect_runs(paths)
     if not records:
@@ -328,6 +435,8 @@ def write_report(paths: Sequence[Path], out: Path) -> Path:
         sequential_report(records, out.parent, out.stem),
         multitask_report(records),
         collect_report(records),
+        probe_report(records),
+        fm_adapt_report(records),
     ]
     out.write_text("\n".join(p for p in parts if p is not None))
     return out

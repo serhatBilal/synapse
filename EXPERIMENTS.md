@@ -183,3 +183,92 @@ Interpretation:
   claim about hybrid learning has to control for the prior built into the primitive set and give
   every condition equivalent information (spec §9).
 
+
+## P3-PROBE: foundation-model selection (2026-12-04)
+
+Question: which small open-weight model fits the GTX 1650 (4 GB; 3.63 GiB usable) for inference
+**and** LoRA training, and at which precision? Spec §11: selection by measured VRAM and
+compatibility, not by assumption. Config `configs/exp/p3_probe.yaml`; final sweep
+`runs/p3_probe/20261204T065547915728Z-d3815748` (seed 42). Candidates (Apache-2.0, pinned
+revisions, downloaded with `synapse fm download`): SmolLM2-135M-Instruct, SmolLM2-360M-Instruct,
+Qwen2.5-0.5B-Instruct, Qwen3-0.6B. Per model and precision, one model in memory at a time: load,
+3-shot exact match on 50 val examples of 8 tasks, 1024-token prompt × 4 generation, 5 LoRA steps
+(r=8 on q/v, batch 8, gradient checkpointing).
+
+| model/precision | loaded MiB | long-prompt peak | LoRA train peak | s/step | gen tok/s | mean EM | agree w/ fp32 |
+|---|---|---|---|---|---|---|---|
+| smollm2-135m/fp32 | 521 | 821 | 668 | 0.63 | 156 | 0.052 | |
+| smollm2-135m/fp16 | 257 | 424 | 358 | 1.76 | 62 | 0.052 | 0.968 |
+| smollm2-360m/fp32 | 1385 | 1889 | 1613 | 1.68 | 82 | 0.087 | |
+| smollm2-360m/fp16 | 704 | 968 | 852 | 4.93 | 27 | 0.090 | 0.975 |
+| **qwen2.5-0.5b/fp32** | 1885 | 2271 | 2118 | 1.78 | 63 | 0.095 | |
+| qwen2.5-0.5b/fp16 | 950 | 1143 | 1102 | 5.47 | 21 | 0.092 | 0.980 |
+| qwen3-0.6b/fp32 | out of memory | | | | | | |
+| qwen3-0.6b/fp16 | 1137 | 1701 | 1314 | 6.67 | 17 | 0.128 | |
+
+Observations:
+
+- All models produce finite logits in both precisions; LoRA training leaves the base weights
+  bit-identical (digest check) in every row.
+- fp16 is 2.5–4× slower than fp32 for both generation and training (consistent with ENV-001: the
+  TU117 has no tensor cores), and changes 2–3% of greedy outputs.
+- Qwen3-0.6B in fp32 exceeded memory in the probe sequence (a standalone check with a single task
+  peaked at 2666 MiB in evaluation; the probe's longer prompts/longest batches did not fit).
+- Few-shot capability is low for all candidates (mean EM 0.05–0.13 over 8 tasks, n = 50 per task;
+  95% intervals per task are about ±0.1 wide). Every model gets 0 on caesar3, compositions,
+  arith and fib; lookup 0.34–0.48, reverse 0.04–0.40.
+- Two earlier probe runs are kept for the record: the first ran out of memory on every
+  151k-vocabulary model (full score tensors in `generate`, full-sequence logits in training;
+  fixed), and transformers silently fetched Hub kernels in training mode (disabled; see
+  ARCHITECTURE decision 17). Their numbers are superseded by this run.
+
+Decision: **Qwen2.5-0.5B-Instruct, fp32.** It is the largest candidate that runs every stage
+in fp32 with headroom (peak 2271 MiB of 3717 MiB), at fp32 speed. Qwen3-0.6B's higher mean EM
+(0.128 vs 0.095) is within noise at n = 50 and comes from 2 tasks; it would require fp16
+(3.8× slower training, ~3× slower generation, numerically different outputs).
+
+## P3-ADAPT: LoRA adaptation of the foundation model (2026-12-04)
+
+Question: does the Phase 3 pipeline (verified local model → few-shot prompts → bounded LoRA
+adaptation → saved/reloaded adapter → verified experiences) work end to end, and what does
+adaptation change on trained tasks, harder test splits and untrained tasks?
+
+Setup: `configs/exp/p3_adapt.yaml`, Qwen2.5-0.5B-Instruct @7ae5576 (fp32), 3-shot prompts
+(demonstrations from train only), greedy decoding, 100 examples per split and task. LoRA r = 8,
+α = 16 on all attention and MLP projections (4.40M trainable parameters, 0.9% of the model);
+300 steps, batch 8, lr 5e-4, training examples from the train split of the 14 Phase 1 training
+tasks. Untrained controls: compose rotate1.reverse and caesar3.swap_pairs. Seeds 42, 123, 456.
+Run `runs/p3_adapt/20261204T071453993531Z-3e3e6367`; report `reports/phase3/fm.md`.
+
+Checks (all seeds): base weights bit-identical after training; adapter saved, reloaded through
+its integrity checks; adapter-off outputs identical to the base outputs on 256 prompts; training
+peak 2177 MiB; 2950 experiences per seed, all verified by the reference solvers.
+
+Results (mean over seeds of the per-seed task mean; ± is the SD over seeds):
+
+| group | tasks | base | adapted | delta |
+|---|---|---|---|---|
+| trained tasks, val | 14 | 0.079 ± 0.003 | 0.444 ± 0.009 | +0.366 |
+| trained tasks, test | 14 | 0.082 ± 0.006 | 0.444 ± 0.013 | +0.362 |
+| trained tasks, test_length | 9 | 0.026 ± 0.002 | 0.155 ± 0.020 | +0.129 |
+| trained tasks, test_theta | 3 | 0.023 ± 0.007 | 0.282 ± 0.031 | +0.258 |
+| untrained tasks, val | 2 | 0.003 | 0.005 | +0.002 |
+| untrained tasks, test | 2 | 0.005 | 0.003 | −0.002 |
+| untrained tasks, test_length | 2 | 0.000 | 0.000 | 0.000 |
+
+Observations:
+
+- Large gains on single transforms and lookup (test: reverse 0.14 → 0.94, caesar3 0.00 → 0.93,
+  rotate1 0.36 → 0.99, lookup 0.44 → 0.98); moderate on sort, swap_pairs (≈ 0.6) and
+  rotate1.swap_pairs; small or none on reverse.caesar3, caesar3.rotate1, fib, geom (in
+  distribution) and shift (0.07 → 0.09).
+- Length generalisation is weak: gains on test_length are a third or less of the in-distribution
+  gains, except rotate1 (0.23 → 0.83).
+- The two untrained compositions stay at ≈ 0 although both of their components are trained
+  tasks; no measurable interference either (n = 100, the intervals include 0).
+- Parse rates are ≥ 0.95 for base and adapted models in every cell, so the gains are not a
+  formatting effect.
+
+Interpretation (limited): adaptation raised exact match on held-out examples of the trained
+distributions. It did not produce composition of trained primitives, and length generalisation
+is partial. This is not evidence of a new general capability (spec §6.3).

@@ -95,9 +95,29 @@ Not done / limitations (each is a candidate for later work):
 - [ ] Skill policy is a fixed threshold rule (n ≥ 100, accuracy = 1.0 on val); the controller
       that decides when to extract/update skills is Phase 4
 
-## Phase 3 — Foundation Model Engine (next)
+## Phase 3 — Foundation Model Engine ✅ (2026-12-04)
 
-Not started. See `synapse.md` §14.
+Plan: `PLAN_PHASE3.md`. Selected model: Qwen2.5-0.5B-Instruct, fp32 (P3-PROBE).
+
+- [x] Model registry: pinned revisions, explicit `synapse fm download`, SHA-256 manifest
+      re-verified on load; no network access or Hub kernels at run time
+- [x] Inference abstraction (`FoundationModel`): memory-lean greedy KV-cache decoding, context
+      fitting, text codec for every task family
+- [x] Adapter management: own LoRA, atomic adapter store with integrity and base-model binding
+- [x] Controlled adaptation: adapter-only training (asserted), memory preflight, base digest
+      before/after, train-split-only data
+- [x] Model experience logging: foundation experiences verified by the reference solvers, model
+      identity (base or adapter) in provenance, `derived_from` / `trained_in` edges
+- [x] `fm_probe` (P3-PROBE) and `fm_adapt` on 3 seeds (P3-ADAPT), `reports/phase3/`
+- [x] 138 tests; ruff and mypy --strict clean
+
+Not done / limitations:
+
+- [ ] Only greedy decoding and exact match; no sampling or calibration of the recorded confidence
+- [ ] One adapter at a time; no adapter merging, stacking or per-task routing
+- [ ] Adaptation did not yield composition of trained primitives and length generalisation is
+      partial (P3-ADAPT); deciding when and what to adapt is the Phase 4 controller
+- [ ] Qwen3-0.6B only runs in fp16 on this GPU; larger models need quantisation (not done)
 
 ## Phases 4–6
 

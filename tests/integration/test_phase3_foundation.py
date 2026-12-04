@@ -70,3 +70,9 @@ def test_fm_adapt_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         for stmt in kb.semantic.current("verified"):
             assert kb.trace(stmt.node).of_kind("checkpoint")
     assert (res.run_dir / "adapters" / s["adapter"]["id"] / "adapter.safetensors").is_file()
+
+    from synapse.evaluation.report import write_report
+
+    text = write_report([res.run_dir.parent], tmp_path / "r.md").read_text()
+    assert "## Foundation model: base vs LoRA-adapted (Phase 3)" in text
+    assert "| untrained tasks, val | 1 |" in text
