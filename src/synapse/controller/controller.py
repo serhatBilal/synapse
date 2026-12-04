@@ -591,7 +591,7 @@ class LearningController:
             f"{before[target].rate:.3f} -> {after[target].rate:.3f}"
             + (
                 "; protected drops within tolerance: "
-                + ", ".join(f"{t} {-d:+.3f}" for t, d in drops.items())
+                + ", ".join(f"{t} {0.0 - d + 0.0:+.3f}" for t, d in drops.items())
                 if drops
                 else ""
             )

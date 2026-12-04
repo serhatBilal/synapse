@@ -119,6 +119,31 @@ Not done / limitations:
       partial (P3-ADAPT); deciding when and what to adapt is the Phase 4 controller
 - [ ] Qwen3-0.6B only runs in fp16 on this GPU; larger models need quantisation (not done)
 
-## Phases 4–6
+## Phase 4 — Learning Controller ✅ (2026-12-04)
+
+Plan: `PLAN_PHASE4.md`.
+
+- [x] Decision policies: transparent `ControllerPolicy` (`rules/1`), recorded with every decision
+- [x] Learning eligibility: STORE admits verified records; REJECT failed validation and
+      quarantines unreliable batches; learning reads admitted train-split experience only
+- [x] Skill update decisions: EXTRACT, UPDATE (re-verify; deprecate and re-extract on failure)
+- [x] Parameter update decisions: ADAPT with the eight §6.7 criteria; strategy ladder with
+      cost budget; skip strategies that harmed protected tasks
+- [x] Rollback: restore of a pinned checkpoint, weights digest verified; CONSOLIDATE protects
+      accepted tasks
+- [x] Every decision recorded (append-only, hash-chained, provenance edges)
+- [x] `controlled` experiment, 3 modes × 3 seeds (P4-CTRL), `reports/phase4/`
+- [x] 151 tests; ruff and mypy --strict (src and tests) clean
+
+Not done / limitations:
+
+- [ ] No `Learner` for the foundation model yet; the controller drives the neural engine only
+- [ ] CONSOLIDATE is bookkeeping (pinned checkpoint, protected set, rehearsal source), not a
+      separate slow-weight representation (dual-timescale hypothesis, Phase 6)
+- [ ] Rules are fixed; learning which strategy works when is later research (spec §4.3)
+- [ ] One stream of four string tasks; no noisy-label source beyond mislabelled splits (the
+      verifier catches those by construction)
+
+## Phases 5–6
 
 Not started.

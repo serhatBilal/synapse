@@ -272,3 +272,51 @@ Observations:
 Interpretation (limited): adaptation raised exact match on held-out examples of the trained
 distributions. It did not produce composition of trained primitives, and length generalisation
 is partial. This is not evidence of a new general capability (spec §6.3).
+
+## P4-CTRL: hybrid learning controller vs uncontrolled updates (2026-12-04)
+
+Question: does the Phase 4 controller run end to end (admission, skills, update decisions,
+review, rollback) and how do its outcomes compare with uncontrolled updates on the same data?
+
+Setup: `configs/exp/p4_controlled.yaml`; Transformer as in P1-SEQ (~0.8M parameters); stream
+reverse → caesar3 → rotate2 → swap_pairs → reverse (revisit). Per stage the current model
+attempts 5000 train and 200 val examples, plus 50 mislabelled records (val prompts labelled as
+train). Training data = admitted train experience from episodic memory (5000 per task, not a
+fresh stream as in P1-SEQ, so numbers are not directly comparable with P1-SEQ). 1500 steps per
+attempt, batch 128, AdamW 1e-3. Policy `rules/1` (target 0.95, min gain 0.2, protected tolerance
+0.05, strategies naive → replay, replay fraction 0.5, budget 3000 steps per event). Baselines:
+`naive` and `replay` update after every stage (including the revisit) and keep every update.
+Seeds 42, 123, 456. Runs `runs/p4_{controlled,naive,replay}/…`; report
+`reports/phase4/controller.md`.
+
+Results (test exact match, reported only; mean ± SD over seeds, per seed in the report):
+
+| mode | ACC (first pass) | BWT | final mean (after revisit) | adaptation steps |
+|---|---|---|---|---|
+| controlled | 0.991 ± 0.002 | −0.008 ± 0.004 | 0.991 ± 0.002 | 7500 |
+| naive | 0.251 ± 0.001 | −0.998 ± 0.001 | 0.251 ± 0.000 | 7500 |
+| replay | 0.969 ± 0.027 | +0.008 ± 0.011 | 0.958 ± 0.033 | 7500 |
+
+Observations:
+
+- The decision sequence was identical in all three controlled seeds: per stage, REJECT of the 50
+  mislabelled records and STORE of the verified ones; EXTRACT approved the correct program for
+  each of the four tasks (val 200/200); at stage 1 the naive attempt on caesar3 dropped the
+  protected task reverse from 1.00 to 0.00 (val) and was rolled back (weights digest verified),
+  the replay attempt was consolidated; at stages 2–3 naive was skipped because of that rollback;
+  at the revisit, UPDATE re-verified the reverse skill (10000/10000 admitted evidence) and no
+  parameter update was made (val 0.996 ≥ target).
+- No mislabelled record was admitted in any run (validator: split mismatch).
+- Naive fine-tuning forgets almost completely, as in P1-SEQ.
+- Controlled and replay used the same number of steps: the controller spent 1500 steps on the
+  rolled-back naive attempt and saved 1500 at the revisit. The replay baseline's extra update at
+  the revisit lowered swap_pairs from 1.00 to 0.94 on seed 456.
+- Controlled vs replay: the means differ (0.991 vs 0.958) but the 95% intervals overlap and the
+  gap comes from two replay seeds with one weak task each (rotate2 0.79 on seed 456, swap_pairs
+  0.82 on seed 42); the controller would have accepted those updates too (gain ≫ 0.2). With
+  3 seeds this is **not** evidence that the controller beats replay.
+
+Interpretation (limited): the controller's rules behave as specified and its decisions are
+fully traceable; on this stream its retention matches rehearsal because its fallback *is*
+rehearsal from admitted experience. What it adds here is the gate (no unreliable data, no
+update when competent) and recoverability (rollback), not a better learning algorithm.

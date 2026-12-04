@@ -28,6 +28,7 @@ INK, INK_2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 SEQ_BLUE = ["#ffffff", "#cce3fd", "#84b9f3", "#338ced", "#2370cd", "#0f4a96", "#0e3d7e"]
 
 SEQ_METRICS = ("acc", "learning_acc", "bwt", "fwt", "forgetting")
+DECISION_COLUMNS = ("STORE", "REJECT", "EXTRACT", "UPDATE", "ADAPT", "CONSOLIDATE", "ROLLBACK")
 
 
 @dataclass
@@ -409,6 +410,86 @@ def fm_adapt_report(records: Sequence[RunRecord]) -> str:
     return "\n".join(lines)
 
 
+def controlled_report(records: Sequence[RunRecord]) -> str:
+    """Phase 4: controller vs uncontrolled updates (experiment ``controlled``)."""
+    runs = [r for r in records if r.experiment == "controlled" and r.status == "completed"]
+    if not runs:
+        return ""
+    by_mode: dict[str, list[RunRecord]] = defaultdict(list)
+    for r in runs:
+        by_mode[r.summary["mode"]].append(r)
+    modes = [m for m in ("controlled", "naive", "replay") if m in by_mode]
+    first = sorted(by_mode[modes[0]], key=lambda r: r.seed)[0].summary
+    tasks: list[str] = first["tasks"]
+    lines = [
+        "## Learning controller vs uncontrolled updates (Phase 4)",
+        "",
+        f"Stream: {' → '.join(first['stream'])}. Test exact match is measured after every "
+        "stage for reporting only; decisions use val sets. ACC/BWT/forgetting are computed "
+        "on the first pass through the tasks; 'final' is after the whole stream.",
+        "",
+        "| mode | metric | mean ± std | 95% CI | per seed |",
+        "|---|---|---|---|---|",
+    ]
+    for mode in modes:
+        rs = sorted(by_mode[mode], key=lambda r: r.seed)
+        rows: list[tuple[str, list[float]]] = []
+        if all(r.summary["metrics"] for r in rs):
+            for metric in ("acc", "bwt", "forgetting"):
+                rows.append((metric, [float(r.summary["metrics"][metric]) for r in rs]))
+        rows.append(("final mean test EM", [float(r.summary["final_mean"]) for r in rs]))
+        rows.append(("adaptation steps", [float(r.summary["total_adaptation_steps"]) for r in rs]))
+        for name, vals in rows:
+            cells = _fmt(aggregate(vals), vals)
+            if name == "adaptation steps":
+                cells = [c.replace(".000", "") for c in cells]
+            lines.append(f"| {mode} | {name} | " + " | ".join(cells) + " |")
+    lines += [
+        "",
+        "Final test exact match per task (mean over seeds; per seed in brackets):",
+        "",
+        "| mode | " + " | ".join(tasks) + " |",
+        "|---|" + "---|" * len(tasks),
+    ]
+    for mode in modes:
+        rs = sorted(by_mode[mode], key=lambda r: r.seed)
+        cells = []
+        for t in tasks:
+            vals = [float(r.summary["final_test"][t]) for r in rs]
+            cells.append(f"{np.mean(vals):.3f} ({', '.join(f'{v:.2f}' for v in vals)})")
+        lines.append(f"| {mode} | " + " | ".join(cells) + " |")
+    lines += [
+        "",
+        "Decisions per run (per seed):",
+        "",
+        "| mode | " + " | ".join(DECISION_COLUMNS) + " |",
+        "|---|" + "---|" * len(DECISION_COLUMNS),
+    ]
+    for mode in modes:
+        rs = sorted(by_mode[mode], key=lambda r: r.seed)
+        cells = [
+            ", ".join(str(r.summary["decision_counts"][t]) for r in rs) for t in DECISION_COLUMNS
+        ]
+        lines.append(f"| {mode} | " + " | ".join(cells) + " |")
+    if "controlled" in by_mode:
+        r0 = sorted(by_mode["controlled"], key=lambda r: r.seed)[0]
+        lines += [
+            "",
+            f"Decision log, controlled, seed {r0.seed} (STORE/REJECT of experience batches "
+            "omitted):",
+            "",
+            "| # | decision | rule | explanation |",
+            "|---|---|---|---|",
+        ]
+        for d in r0.summary["decisions"]:
+            if d["type"] in ("STORE", "REJECT") and d["rule"].startswith(("store/", "reject/")):
+                continue
+            text = d["explanation"].replace("|", "/")
+            lines.append(f"| {d['seq']} | {d['type']} | `{d['rule']}` | {text} |")
+    lines.append("")
+    return "\n".join(lines)
+
+
 def write_report(paths: Sequence[Path], out: Path) -> Path:
     records = collect_runs(paths)
     if not records:
@@ -437,6 +518,7 @@ def write_report(paths: Sequence[Path], out: Path) -> Path:
         collect_report(records),
         probe_report(records),
         fm_adapt_report(records),
+        controlled_report(records),
     ]
     out.write_text("\n".join(p for p in parts if p is not None))
     return out

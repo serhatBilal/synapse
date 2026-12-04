@@ -50,3 +50,15 @@ Contribution, limitations and relevance fields will be filled in as each paper i
   programs (Phase 2 DSL) compose where adapted weights do not.
 - The pretrained model's few-shot ability on these tasks is low (P3-PROBE, mean EM ≈ 0.1), so
   most of the measured competence after adaptation is learned during adaptation, not elicited.
+
+## Observations from Phase 4
+
+- With transparent rules the controller recovers from a harmful update (rollback) and stops
+  using the strategy that caused it; on the P4-CTRL stream its retention equals rehearsal's,
+  because its fallback is rehearsal from admitted experience (P4-CTRL). The open question for a
+  learned controller (spec §4.3) is whether it can choose strategies *before* paying for a
+  harmful attempt, e.g. from interference predicted by gradient similarity (see the Phase 1
+  hypothesis on gradient conflict).
+- The admission gate is only as good as the verifier: mislabelled splits are caught by
+  construction. Sources whose errors the verifier cannot detect (e.g. wrong but plausible
+  feedback without a reference solver) are untested.

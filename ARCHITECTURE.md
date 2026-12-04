@@ -8,6 +8,7 @@ cli ──► experiments ──► neural ──► tasks
             │              │         ▲
             ├──► evaluation ┘        │ (evaluation imports tasks + model protocol only, never training)
             ├──► foundation ─────────┤ (pretrained LM engine; text codec over the same tasks)
+            ├──► controller ──► knowledge, experience (rules); controller.neural_learner ──► neural
             ├──► experience ─────────┤ (validation uses the tasks' reference solvers)
             ├──► knowledge ──► experience
             └──► core (config, seeding, device, provenance, checkpoint, tracking, logging)
@@ -18,6 +19,9 @@ cli ──► experiments ──► neural ──► tasks
 `experience` and `knowledge` import neither `neural` nor any experiment: they hold references to
 models (checkpoint id, weights digest), never models. `foundation` and `neural` never import
 each other (spec §16): the two engines meet only in experiments, through `Experience` records.
+`controller` (rules, decisions, policy) imports neither engine; it reaches the internal learning
+system through the `Learner` protocol, implemented for the neural engine in
+`controller/neural_learner.py`.
 
 ## Core infrastructure (Phase 0)
 
@@ -81,6 +85,21 @@ each other (spec §16): the two engines meet only in experiments, through `Exper
 | `foundation/adaptation.py` | Controlled LoRA training: memory preflight, fixed budget, base digest before/after | `train_adapter`, `AdaptationConfig` |
 | `experiments/fm_probe.py` | Model selection: memory, compatibility, capability per candidate and precision | `fm_probe` |
 | `experiments/fm_adapt.py` | Base eval → adaptation → adapted eval on the same prompts → experiences, statements | `fm_adapt` |
+
+## Learning Controller (Phase 4)
+
+| Module | Responsibility | Key interface |
+|---|---|---|
+| `controller/policy.py` | All decision thresholds and the strategy ladder; version + digest recorded with each decision | `ControllerPolicy` |
+| `controller/decisions.py` | Decision records (type, rule, explanation, assessment of the eight §6.7 criteria, measurements, evidence); append-only, hash-chained log in the knowledge store | `Decision`, `Assessment`, `DecisionLog` |
+| `controller/controller.py` | The rules: STORE/REJECT (admission), EXTRACT/UPDATE (skills), ADAPT, CONSOLIDATE/ROLLBACK (review); val-only measurements, train-only learning data | `LearningController` |
+| `controller/learner.py` | What the controller needs from a learning system | `Learner`, `AdaptPlan` |
+| `controller/neural_learner.py` | `Learner` for the neural engine: pinned checkpoints, verified restore, naive/replay adaptation | `NeuralLearner` |
+| `experiments/controlled.py` | Stream of stages driven by the controller, or by uncontrolled baselines (`naive`, `replay`) | `controlled` |
+
+Decision edges: `decision --about--> subject`, `--cites--> evidence`, `--admits-->`/`--rejects-->
+experience`, `--acts_on--> decision` (a review names its ADAPT), `--follows--> previous decision`,
+`--restores--> checkpoint`, `--consolidates--> checkpoint`, `--produced--> skill`.
 
 Skill lifecycle (`knowledge/skills.py`):
 
@@ -165,6 +184,15 @@ Provenance edges point from derived to source: `statement --derived_from--> expe
     from the train split) are built once per seed and reused, so the comparison varies only the
     weights.
 
+20. **Learning reads only admitted experience.** A STORE decision `admits` verified records;
+    skills and parameter updates read nothing else. Rejected records stay in episodic memory as
+    observations.
+21. **The controller has no hidden state.** Protected tasks and harmful strategies are
+    recomputed from the decision log; every decision names its policy (version + digest) and
+    its parent, so the log is a verifiable hash chain and explains every later decision.
+22. **Every update is reviewed on val data and reversible.** The pre-update state is a pinned,
+    hashed checkpoint; ROLLBACK reloads it and the controller checks the weights digest.
+
 ## Known limitations
 
 - Runs within a sweep execute sequentially in one process; no parallel or multi-GPU execution.
@@ -183,5 +211,8 @@ Provenance edges point from derived to source: `statement --derived_from--> expe
   Programs are length-agnostic, so their length generalisation is by construction.
 - No inducer for sequence/induction families; no causal knowledge store; no knowledge import
   across runs (ROADMAP.md, Phase 2 limitations).
+- The controller drives only the neural engine so far (no `Learner` for the foundation model).
+  CONSOLIDATE is bookkeeping (pinned checkpoint, protected set, rehearsal source), not a
+  separate slow-weight representation.
 - An experience store keeps the first recording's provenance in the record; later recordings
   of the same interaction appear only as `recorded_in` edges.

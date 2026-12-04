@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 — 2026-12-04 — Phase 4
+
+### Added
+- `synapse.controller`: `ControllerPolicy` (transparent rules, `rules/1`), `Decision` /
+  `Assessment` / `DecisionLog` (append-only, hash-chained decision log with provenance edges),
+  `LearningController` (STORE, REJECT, EXTRACT, UPDATE, ADAPT, CONSOLIDATE, ROLLBACK),
+  `Learner` protocol and `NeuralLearner` (verified checkpoint restore).
+- Knowledge store: additive `decisions` table (digests of stores without decisions unchanged).
+- Experiment `controlled` (modes controlled / naive / replay), config `p4_controlled.yaml`,
+  result P4-CTRL (`reports/phase4/`), report section.
+
 ## 0.4.0 — 2026-12-04 — Phase 3
 
 ### Added
