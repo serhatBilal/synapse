@@ -208,6 +208,29 @@ def test_trace_reaches_checkpoint_and_run(tmp_path: Path) -> None:
         assert NEURAL.node in kb.trace(skill.node).nodes
 
 
+def test_same_interaction_from_two_runs_is_one_experience(tmp_path: Path) -> None:
+    from phase2_helpers import PROV
+
+    recs = _verified(n=5)
+    rerun = [
+        VALIDATOR.validate(
+            make_exp(
+                ex,
+                "train",
+                prediction=ex.target,
+                provenance=PROV.model_copy(update={"run_id": "run2"}),
+            )
+        )
+        for ex in examples("train", 5)
+    ]
+    assert [r.id for r in rerun] == [r.id for r in recs]
+    with _kb(tmp_path) as kb:
+        assert kb.episodic.add(recs) == 5
+        assert kb.episodic.add(rerun) == 0
+        runs = {dst for _, rel, dst in kb.store.edges_from(recs[0].node) if rel == "recorded_in"}
+        assert runs == {"run:run1", "run:run2"}
+
+
 def test_content_digest_ignores_timestamps(tmp_path: Path) -> None:
     digests = []
     for name in ("a", "b"):

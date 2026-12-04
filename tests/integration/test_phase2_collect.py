@@ -112,6 +112,12 @@ def test_collect_is_reproducible(tmp_path: Path) -> None:
     # run ids differ, so provenance differs; content must match otherwise
     assert a.summary["collection"] == b.summary["collection"]
     assert a.summary["skills"] == b.summary["skills"]
+    # experience ids identify the interaction (not the recording run): identical sets
+    ids = []
+    for r in (a, b):
+        with KnowledgeBase(r.run_dir / "knowledge.db") as kb:
+            ids.append({e.id for e in kb.episodic.query()})
+    assert ids[0] == ids[1] and len(ids[0]) == a.summary["store_counts"]["experiences"]
 
 
 def test_collect_observation_only(tmp_path: Path) -> None:

@@ -2,7 +2,8 @@
 
 Each stored experience also gets provenance edges ``experience --produced_by--> checkpoint``
 (or model) and ``experience --recorded_in--> run``. Storing is idempotent: an experience id is
-a content hash, so recording the same interaction twice keeps one row.
+a hash of the interaction, so recording the same interaction twice keeps one row (with the
+first recording's provenance) and adds a ``recorded_in`` edge for each recording run.
 """
 
 from __future__ import annotations

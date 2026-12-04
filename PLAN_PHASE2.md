@@ -28,9 +28,9 @@ experiments/collect.py ──► neural (inference) ──► tasks
 * **Append-only.** SQLite triggers reject `UPDATE` and `DELETE` on every table. Revisions,
   status changes and deprecations are new versions that point to what they supersede, so the
   full history of how knowledge was acquired is kept (spec §4.1).
-* **Deterministic ids.** An experience id is the SHA-256 of its canonical content (timestamps
-  and wall-clock cost excluded), so re-running a collection reproduces the same ids and the
-  same exported store content.
+* **Deterministic ids.** An experience id is the SHA-256 of the interaction (timestamp,
+  wall-clock cost and the recording run's provenance excluded), so re-running a collection
+  reproduces the same ids; each recording run is linked by a `recorded_in` edge.
 * **Store per run.** A store lives in the run directory unless configured otherwise, so an
   experiment never reads knowledge it did not create or explicitly import (spec §16: external
   memory must not silently contaminate evaluations).

@@ -1,9 +1,11 @@
 """Experience records (synapse.md section 6.4).
 
 An experience is one task interaction: what the system saw, what it produced, what actually
-happened, and how that was established. Records are immutable; an experience id is the SHA-256
-of its canonical content, excluding the timestamp and wall-clock cost, so the same interaction
-recorded twice (e.g. by a reproduced run) gets the same id.
+happened, and how that was established. Records are immutable. An experience id is the SHA-256
+of the interaction itself (task, context, input, prediction, model, verification...), excluding
+the timestamp, the wall-clock cost and the provenance of the recording. The same interaction
+recorded twice, e.g. by a reproduced run, therefore gets the same id: episodic memory keeps the
+first record, and every run that observed it is linked by a ``recorded_in`` provenance edge.
 
 Epistemic categories the schema keeps apart:
 
@@ -143,8 +145,9 @@ class Experience(StrictModel):
         return self
 
     def identity(self) -> dict[str, Any]:
-        """Content that defines the record: everything except id, timestamp and cost."""
-        return self.model_dump(mode="json", exclude={"id", "created_at", "cost"})
+        """Content that defines the interaction: everything except id, timestamp, cost and
+        the provenance of this particular recording."""
+        return self.model_dump(mode="json", exclude={"id", "created_at", "cost", "provenance"})
 
     def compute_id(self) -> str:
         return content_id(self.identity())
