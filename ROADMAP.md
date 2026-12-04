@@ -109,7 +109,7 @@ Plan: `PLAN_PHASE3.md`. Selected model: Qwen2.5-0.5B-Instruct, fp32 (P3-PROBE).
 - [x] Model experience logging: foundation experiences verified by the reference solvers, model
       identity (base or adapter) in provenance, `derived_from` / `trained_in` edges
 - [x] `fm_probe` (P3-PROBE) and `fm_adapt` on 3 seeds (P3-ADAPT), `reports/phase3/`
-- [x] 138 tests; ruff and mypy --strict clean
+- [x] 138 tests; ruff and mypy --strict (src and tests) clean
 
 Not done / limitations:
 

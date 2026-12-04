@@ -27,10 +27,16 @@ from synapse.foundation.lora import (
 )
 from synapse.foundation.prompting import build_prompt, draw_demos, training_example
 from synapse.tasks.data import assign_split, make_eval_set
-from synapse.tasks.families import ComposeTask, InductionTask, SequenceTask, TransformTask
+from synapse.tasks.families import (
+    ComposeTask,
+    InductionTask,
+    SequenceTask,
+    TaskSpec,
+    TransformTask,
+)
 
 CPU = torch.device("cpu")
-SPECS = [
+SPECS: list[TaskSpec] = [
     TransformTask(op="reverse"),
     ComposeTask(outer="rotate1", inner="caesar3"),
     SequenceTask(rule="arith"),
@@ -102,7 +108,7 @@ def test_lora_identity_switch_and_state() -> None:
     assert wrapped == ["q_proj"]
     assert torch.equal(net(x), ref)  # B = 0: a fresh adapter changes nothing
     with torch.no_grad():
-        net.q_proj.lora_B.fill_(0.1)  # type: ignore[union-attr]
+        net.q_proj.lora_B.fill_(0.1)  # type: ignore[union-attr,operator]
     changed = net(x)
     assert not torch.allclose(changed, ref)
     with adapters_disabled(net):
@@ -111,7 +117,7 @@ def test_lora_identity_switch_and_state() -> None:
     state = lora_state_dict(net)
     assert set(state) == {"q_proj.lora_A", "q_proj.lora_B"}
     with torch.no_grad():
-        net.q_proj.lora_B.zero_()  # type: ignore[union-attr]
+        net.q_proj.lora_B.zero_()  # type: ignore[union-attr,operator]
     load_lora_state_dict(net, state)
     assert torch.equal(net(x), changed)
     with pytest.raises(ValueError):
@@ -151,11 +157,11 @@ def test_fit_prompt_drops_demonstrations(fm: FoundationModel) -> None:
 def test_demonstrations_come_from_train_only(fm: FoundationModel) -> None:
     for spec in SPECS:
         for split in ("val", "test"):
-            for i, ex in enumerate(make_eval_set(spec, split, 5, 1)):  # type: ignore[arg-type]
+            for i, ex in enumerate(make_eval_set(spec, split, 5, 1)):
                 demos = draw_demos(spec, ex, 4, 1, f"{split}/{i}")
                 assert all(assign_split(spec.task_id, d.prompt) == "train" for d in demos)
                 assert ex.prompt not in {d.prompt for d in demos}
-                tp = build_prompt(fm, spec, ex, split, 4, 1, i, 24)  # type: ignore[arg-type]
+                tp = build_prompt(fm, spec, ex, split, 4, 1, i, 24)
                 with pytest.raises(ValueError, match="train split"):
                     training_example(tp, spec)
 
