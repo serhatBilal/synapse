@@ -54,6 +54,8 @@ class ExperienceValidator:
                 exp.model.checkpoint_id and exp.model.weights_digest
             ):
                 out.append("neural prediction without checkpoint id and weights digest")
+            if exp.model.kind == "foundation" and not exp.model.weights_digest:
+                out.append("foundation-model prediction without a weights digest")
         return out
 
     def _split_issues(self, exp: Experience, spec: TaskSpec) -> list[str]:

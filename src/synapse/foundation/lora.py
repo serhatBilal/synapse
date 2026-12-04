@@ -79,7 +79,7 @@ def remove_lora(model: nn.Module) -> None:
 
 def lora_state_dict(model: nn.Module) -> dict[str, torch.Tensor]:
     return {
-        f"{n}.{p}": getattr(m, p).detach().cpu().contiguous()
+        f"{n}.{p}": getattr(m, p).detach().cpu().clone().contiguous()
         for n, m in sorted(lora_modules(model).items())
         for p in ("lora_A", "lora_B")
     }

@@ -108,9 +108,20 @@ def encode_batch(
 
 
 def _loss(fm: FoundationModel, batch: dict[str, torch.Tensor]) -> torch.Tensor:
+    """Mean next-token cross-entropy over completion tokens.
+
+    The output projection is applied only at positions that predict a completion token, so the
+    ``[batch, length, vocab]`` logits tensor is never built (for a 151k vocabulary it dominated
+    training memory).
+    """
     batch = {k: v.to(fm.device) for k, v in batch.items()}
-    out = fm.model(**batch)
-    loss: torch.Tensor = out.loss.float()
+    hidden = fm.model.get_decoder()(
+        input_ids=batch["input_ids"], attention_mask=batch["attention_mask"]
+    ).last_hidden_state
+    labels = batch["labels"][:, 1:]
+    keep = labels != -100
+    logits = fm.model.get_output_embeddings()(hidden[:, :-1][keep]).float()
+    loss: torch.Tensor = torch.nn.functional.cross_entropy(logits, labels[keep])
     return loss
 
 
@@ -188,7 +199,7 @@ def train_adapter(
         scaler.step(opt)
         scaler.update()
         sched.step()
-        losses.append(float(loss))
+        losses.append(float(loss.detach()))
         if (step + 1) % cfg.log_every == 0 or step + 1 == cfg.steps:
             window = losses[-cfg.log_every :]
             entry: dict[str, float] = {

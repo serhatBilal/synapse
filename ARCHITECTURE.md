@@ -7,6 +7,7 @@ planned components are listed in `ROADMAP.md`, not here.
 cli ──► experiments ──► neural ──► tasks
             │              │         ▲
             ├──► evaluation ┘        │ (evaluation imports tasks + model protocol only, never training)
+            ├──► foundation ─────────┤ (pretrained LM engine; text codec over the same tasks)
             ├──► experience ─────────┤ (validation uses the tasks' reference solvers)
             ├──► knowledge ──► experience
             └──► core (config, seeding, device, provenance, checkpoint, tracking, logging)
@@ -15,7 +16,8 @@ cli ──► experiments ──► neural ──► tasks
 `core` imports nothing from the other packages. `evaluation` does not import `neural.training`,
 `neural.continual` or any experiment: it can measure a model without trusting its training code.
 `experience` and `knowledge` import neither `neural` nor any experiment: they hold references to
-models (checkpoint id, weights digest), never models.
+models (checkpoint id, weights digest), never models. `foundation` and `neural` never import
+each other (spec §16): the two engines meet only in experiments, through `Experience` records.
 
 ## Core infrastructure (Phase 0)
 
@@ -66,6 +68,20 @@ models (checkpoint id, weights digest), never models.
 | `neural/inference.py` | Greedy decoding (the model's actual output, recorded in experiences) | `greedy_decode` |
 | `experiments/collect.py` | Collect → validate → store → derive statements → induce/validate/approve skills | `collect` |
 
+## Foundation Model Engine (Phase 3)
+
+| Module | Responsibility | Key interface |
+|---|---|---|
+| `foundation/registry.py` | Catalog of pinned model revisions; explicit download; SHA-256 manifest verified on load | `CATALOG`, `download` (`synapse fm download`), `load_manifest` |
+| `foundation/engine.py` | Load (local only, no hub kernels, no remote code), frozen base, context fitting, greedy batched generation with confidence, model identity | `FoundationModel`, `Generation` |
+| `foundation/codec.py` | Task tokens ↔ one line of text; few-shot prompt layout; parser | `render_line`, `few_shot_prompt`, `parse_output`, `CODEC_VERSION` |
+| `foundation/prompting.py` | Train-split demonstrations, prompts fitted to the context, answers | `build_prompt`, `answer`, `training_example` |
+| `foundation/lora.py` | LoRA on `nn.Linear`: inject/remove, switch off in place, state dict | `LoRAConfig`, `inject_lora`, `adapters_disabled` |
+| `foundation/adapters.py` | Atomic adapter checkpoints bound to the base digest, with lineage | `AdapterStore` |
+| `foundation/adaptation.py` | Controlled LoRA training: memory preflight, fixed budget, base digest before/after | `train_adapter`, `AdaptationConfig` |
+| `experiments/fm_probe.py` | Model selection: memory, compatibility, capability per candidate and precision | `fm_probe` |
+| `experiments/fm_adapt.py` | Base eval → adaptation → adapted eval on the same prompts → experiences, statements | `fm_adapt` |
+
 Skill lifecycle (`knowledge/skills.py`):
 
 ```
@@ -78,7 +94,9 @@ validated/approved/rejected/deprecated ──revise──► candidate (next ver
 
 Provenance edges point from derived to source: `statement --derived_from--> experience
 --produced_by--> checkpoint:<id>@<weights digest>`, `experience --recorded_in--> run:<id>`,
-`skill --induced_from--> experience`, `skill@v+1 --follows--> skill@v`.
+`skill --induced_from--> experience`, `skill@v+1 --follows--> skill@v`,
+`checkpoint:adapter:<id>@<digest> --derived_from--> checkpoint:base@<digest>` and
+`--trained_in--> run:<id>`.
 
 ### Task families
 
@@ -137,6 +155,15 @@ Provenance edges point from derived to source: `statement --derived_from--> expe
     (spec §16: no silent contamination of evaluations).
 16. **Transparent skill policy.** Approval thresholds (`SkillPolicy`) are config values and are
     written into each lifecycle event's reason.
+
+17. **Pretrained models are pinned, verified and local.** A catalog name means one commit; the
+    files are hashed at download and re-verified on load; experiments never download, never
+    run remote code and never fetch Hub kernels.
+18. **One base model in memory, adapters switched in place.** Base and adapted model are two
+    states of one module; an adapter-off re-run must reproduce the base answers exactly.
+19. **The same prompts for base and adapted model.** Prompts (including demonstrations, always
+    from the train split) are built once per seed and reused, so the comparison varies only the
+    weights.
 
 ## Known limitations
 

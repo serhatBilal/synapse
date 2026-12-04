@@ -156,44 +156,74 @@ class FoundationModel:
     def generate(
         self, prompts: Sequence[str], max_new_tokens: int, batch_size: int = 16
     ) -> list[Generation]:
+        """Greedy decoding with a KV cache, left padding and explicit position ids.
+
+        Written out instead of ``model.generate`` for memory: only the last position's logits
+        are computed (``logits_to_keep=1``) and only the chosen tokens' log-probabilities are
+        kept, never the full ``[batch, steps, vocab]`` score tensor (151k-token vocabularies
+        made that tensor alone exceed the GTX 1650's memory in the first probe).
+        """
         was_training = self.model.training
         self.model.eval()
         out: list[Generation] = []
-        newline_ids = self._newline_ids()
-        eos = self.tokenizer.eos_token_id
+        stop = torch.tensor(sorted(self._stop_ids()), device=self.device)
+        pad = int(self.tokenizer.pad_token_id)
         for i in range(0, len(prompts), batch_size):
             chunk = list(prompts[i : i + batch_size])
             enc = self.tokenizer(chunk, return_tensors="pt", padding=True, add_special_tokens=False)
-            enc = {k: v.to(self.device) for k, v in enc.items()}
-            res = self.model.generate(
-                **enc,
-                max_new_tokens=max_new_tokens,
-                do_sample=False,
-                temperature=None,
-                top_p=None,
-                top_k=None,
-                num_beams=1,
-                pad_token_id=self.tokenizer.pad_token_id,
-                eos_token_id=sorted({*newline_ids, *([eos] if eos is not None else [])}),
-                output_scores=True,
-                return_dict_in_generate=True,
+            ids = enc["input_ids"].to(self.device)
+            mask = enc["attention_mask"].to(self.device)
+            pos = (mask.cumsum(-1) - 1).clamp(min=0)
+            res = self.model(
+                input_ids=ids,
+                attention_mask=mask,
+                position_ids=pos,
+                use_cache=True,
+                logits_to_keep=1,
             )
-            new = res.sequences[:, enc["input_ids"].shape[1] :]
-            scores = torch.stack(res.scores, dim=1).float().log_softmax(-1)  # [B, T, V]
-            chosen = scores.gather(-1, new.unsqueeze(-1)).squeeze(-1)  # [B, T]
+            past, logits = res.cache, res.logits[:, -1].float()
+            next_pos = pos[:, -1:] + 1
+            finished = torch.zeros(len(chunk), dtype=torch.bool, device=self.device)
+            tokens, logps = [], []
+            for _ in range(max_new_tokens):
+                lp = logits.log_softmax(-1)
+                tok = lp.argmax(-1)
+                tokens.append(torch.where(finished, pad, tok))
+                logps.append(lp.gather(-1, tok[:, None]).squeeze(-1))
+                finished |= torch.isin(tok, stop)
+                if bool(finished.all()):
+                    break
+                mask = torch.cat([mask, torch.ones_like(mask[:, :1])], dim=1)
+                res = self.model(
+                    input_ids=tok[:, None],
+                    attention_mask=mask,
+                    position_ids=next_pos,
+                    cache=past,
+                    use_cache=True,
+                )
+                past, logits = res.cache, res.logits[:, -1].float()
+                next_pos = next_pos + 1
+            new = torch.stack(tokens, 1).tolist()
+            chosen = torch.stack(logps, 1)
             lengths = enc["attention_mask"].sum(1).tolist()
+            stop_set = set(stop.tolist())
             for b in range(len(chunk)):
-                ids = new[b].tolist()
-                n = len(ids)
-                for j, t in enumerate(ids):  # cut at (and including) the stop token
-                    if t in newline_ids or t == eos:
+                row = new[b]
+                n = len(row)
+                for j, t in enumerate(row):  # cut at (and including) the stop token
+                    if t in stop_set:
                         n = j + 1
                         break
-                text = str(self.tokenizer.decode(ids[:n], skip_special_tokens=True))
+                text = str(self.tokenizer.decode(row[:n], skip_special_tokens=True))
                 conf = float(chosen[b, :n].mean().exp()) if n else None
                 out.append(Generation(text, int(lengths[b]), n, conf))
+            del past, res
         self.model.train(was_training)
         return out
+
+    def _stop_ids(self) -> set[int]:
+        eos = self.tokenizer.eos_token_id
+        return {*self._newline_ids(), *([int(eos)] if eos is not None else [])}
 
     def _newline_ids(self) -> set[int]:
         if not hasattr(self, "_nl"):
