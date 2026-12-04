@@ -19,6 +19,12 @@ Contribution, limitations and relevance fields will be filled in as each paper i
 
 ## Hypotheses (untested)
 
+- H-EXT (from P2-COLLECT): an external skill library solves held-out compositions and longer
+  inputs on which the network fails, but only because its hypothesis space (string primitives)
+  encodes the task structure. EXP-001 needs a condition that controls for this prior, e.g. a
+  primitive set that does not contain the generator ops, or skills that must be composed from
+  learned rather than given primitives.
+
 - H-DT (dual timescale, `synapse.md` §7): fast isolated parameters followed by validated slow
   consolidation improve the retention/transfer trade-off compared with replay or EWC alone.
   Requires Phase 1 baselines first.

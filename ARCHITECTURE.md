@@ -5,13 +5,17 @@ planned components are listed in `ROADMAP.md`, not here.
 
 ```
 cli ──► experiments ──► neural ──► tasks
-            │              │
-            ├──► evaluation ┘ (evaluation imports tasks + model protocol only, never training)
+            │              │         ▲
+            ├──► evaluation ┘        │ (evaluation imports tasks + model protocol only, never training)
+            ├──► experience ─────────┤ (validation uses the tasks' reference solvers)
+            ├──► knowledge ──► experience
             └──► core (config, seeding, device, provenance, checkpoint, tracking, logging)
 ```
 
 `core` imports nothing from the other packages. `evaluation` does not import `neural.training`,
 `neural.continual` or any experiment: it can measure a model without trusting its training code.
+`experience` and `knowledge` import neither `neural` nor any experiment: they hold references to
+models (checkpoint id, weights digest), never models.
 
 ## Core infrastructure (Phase 0)
 
@@ -43,6 +47,38 @@ cli ──► experiments ──► neural ──► tasks
 | `evaluation/report.py` | Markdown tables and figures from run directories | `write_report` (`synapse report`) |
 | `experiments/multitask.py` | Joint training; generalisation to held-out inputs, lengths, rule parameters, compositions | `multitask` |
 | `experiments/sequential.py` | Sequential learning with naive / joint / independent / replay / ewc | `sequential` |
+
+## Experience and Knowledge System (Phase 2)
+
+| Module | Responsibility | Key interface |
+|---|---|---|
+| `experience/records.py` | Immutable experience record (spec §6.4 fields); epistemic categories; id = hash of the interaction | `Experience`, `ModelRef`, `Provenance`, `Verification` |
+| `experience/validation.py` | The only path to `verified`: reference-solver output, split recomputation, provenance checks | `ExperienceValidator` |
+| `knowledge/store.py` | One SQLite file, logically separate tables; append-only by triggers; versioned rows; provenance edges; content digest | `KnowledgeStore` |
+| `knowledge/episodic.py` | Episodic memory: experiences + `produced_by` / `recorded_in` edges; idempotent | `EpisodicMemory` |
+| `knowledge/semantic.py` | Semantic memory: versioned statements; verified-evidence rule; performance derivation | `SemanticMemory`, `Statement`, `derive_performance` |
+| `knowledge/skills.py` | Skill data model (spec §6.5) and lifecycle state machine with event log | `Skill`, `SkillLibrary`, `SkillPolicy`, `ValidationRecord` |
+| `knowledge/programs.py` | Executable string programs; primitives implemented independently of the task generators | `StringProgram`, `PRIMITIVES` |
+| `knowledge/induction.py` | Deterministic skill inducer for string families; train-split only | `induce_string_skill`, `LeakageError` |
+| `knowledge/provenance.py` | Derivation graph queries | `trace`, `dependents` |
+| `knowledge/base.py` | One handle on all stores of a database | `KnowledgeBase` |
+| `evaluation/skill_eval.py` | Runs a skill on a frozen example set, compares with generator targets | `evaluate_skill` |
+| `neural/inference.py` | Greedy decoding (the model's actual output, recorded in experiences) | `greedy_decode` |
+| `experiments/collect.py` | Collect → validate → store → derive statements → induce/validate/approve skills | `collect` |
+
+Skill lifecycle (`knowledge/skills.py`):
+
+```
+candidate ──validate──► validated ──approve──► approved ──deprecate──► deprecated
+    └──reject──► rejected ◄──reject──┘           │
+                                                  ├─reverify(pass)─► approved
+                                                  └─reverify(fail)─► deprecated
+validated/approved/rejected/deprecated ──revise──► candidate (next version)
+```
+
+Provenance edges point from derived to source: `statement --derived_from--> experience
+--produced_by--> checkpoint:<id>@<weights digest>`, `experience --recorded_in--> run:<id>`,
+`skill --induced_from--> experience`, `skill@v+1 --follows--> skill@v`.
 
 ### Task families
 
@@ -83,6 +119,25 @@ cli ──► experiments ──► neural ──► tasks
 10. **fp32 by default.** On the GTX 1650 (no tensor cores) fp16 GEMM measured ~4x slower than
     fp32 (EXPERIMENTS.md, ENV-001).
 
+11. **Append-only knowledge.** Knowledge is never edited in place. A revision, status change or
+    deprecation is a new version pointing at the old one, and SQLite triggers reject UPDATE
+    and DELETE. The history of how a piece of knowledge was acquired stays queryable.
+12. **Verification is external to the producer.** An experience becomes `verified` only through
+    `ExperienceValidator`, whose expected output comes from the task's reference solver. A
+    `verified` statement must cite verified experiences. A skill becomes `validated` only through a
+    `ValidationRecord` from `evaluation/skill_eval.py`.
+13. **Leakage guards in depth.** The validator rejects a record whose recorded split disagrees
+    with the prompt hash; the inducer raises `LeakageError` on non-train data and re-checks the
+    hash; skill validation uses val; test results are written to the summary only, after all
+    decisions.
+14. **Experience id = interaction.** The id hashes task, context, input, prediction, model and
+    verification, not the timestamp, cost or recording run. A reproduced run yields the same
+    ids (verified on P2-COLLECT seed 42); every recording run is linked by an edge.
+15. **One store per run** by default, so a run never reads knowledge it did not create
+    (spec §16: no silent contamination of evaluations).
+16. **Transparent skill policy.** Approval thresholds (`SkillPolicy`) are config values and are
+    written into each lifecycle event's reason.
+
 ## Known limitations
 
 - Runs within a sweep execute sequentially in one process; no parallel or multi-GPU execution.
@@ -96,3 +151,10 @@ cli ──► experiments ──► neural ──► tasks
   meaningful generalisation test is `test_theta`.
 - The EWC Fisher is the empirical Fisher (true targets), a common approximation.
 - MLflow 3.18 with SQLite emits SQLAlchemy deprecation warnings; harmless.
+- The skill inducer searches a hand-specified primitive set (9 primitives, depth ≤ 2). Finding
+  `reverse` for `reverse` is a search result over a space that contains it, not learning.
+  Programs are length-agnostic, so their length generalisation is by construction.
+- No inducer for sequence/induction families; no causal knowledge store; no knowledge import
+  across runs (ROADMAP.md, Phase 2 limitations).
+- An experience store keeps the first recording's provenance in the record; later recordings
+  of the same interaction appear only as `recorded_in` edges.

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0 — 2026-12-04 — Phase 2
+
+### Added
+- `synapse.experience`: immutable experience records (spec §6.4 fields, explicit epistemic
+  categories), ids that hash the interaction; `ExperienceValidator` (reference-solver
+  verification, split recomputation, provenance checks).
+- `synapse.knowledge`: append-only SQLite store (UPDATE/DELETE rejected by triggers); episodic
+  memory; semantic memory with versioned statements and a verified-evidence rule; skill library
+  with an enforced lifecycle and event log; provenance graph with `trace`; string-program DSL and
+  a deterministic, train-split-only skill inducer.
+- `synapse.evaluation.skill_eval`; Wilson intervals; `collect` section in `synapse report`.
+- `synapse.neural.inference`: greedy decoding for MLP and Transformer.
+- Experiment `collect`, config `p2_collect_tf.yaml`, result P2-COLLECT (`reports/phase2/`).
+
+### Fixed during development
+- Experience ids included the recording run, so a reproduced run produced different ids; the
+  id now hashes the interaction only, and each recording run is linked by an edge.
+- Checkpoint provenance nodes used the checkpoint id alone (`step_00008000` repeats across
+  runs); they now include the weights digest.
+
 ## 0.2.0 — 2026-12-04 — Phase 1
 
 ### Added

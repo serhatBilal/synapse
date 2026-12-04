@@ -4,10 +4,11 @@ A long-term research platform for **experiential and continual learning**: can a
 verified experience into persistent, transferable capability without catastrophic forgetting?
 The full specification is in [`synapse.md`](synapse.md).
 
-**Current status:** Phase 0 (infrastructure) and Phase 1 (Neural Research Engine) are complete,
-with documented gaps. First results: sequential-learning baselines and multitask generalisation
-on synthetic tasks ([`EXPERIMENTS.md`](EXPERIMENTS.md), [`reports/phase1/`](reports/phase1/)).
-Phase 2 (experience and knowledge system) has not started. See [`ROADMAP.md`](ROADMAP.md).
+**Current status:** Phases 0 (infrastructure), 1 (Neural Research Engine) and 2 (experience and
+knowledge system) are implemented and verified; Phase 1 has documented gaps. Results so far:
+sequential-learning baselines, multitask generalisation and verified experience collection on
+synthetic tasks ([`EXPERIMENTS.md`](EXPERIMENTS.md), [`reports/`](reports/)). Next: Phase 3
+(foundation model engine). See [`ROADMAP.md`](ROADMAP.md).
 
 ## Setup
 
@@ -38,6 +39,16 @@ scripts/run_phase1_controls.sh   # single-task controls
 uv run synapse report runs/p1_sequential_tf --out reports/my_report.md
 ```
 
+Phase 2 (about 1 min; needs the Phase 1 multitask Transformer run in `runs/`):
+
+```bash
+uv run synapse run configs/exp/p2_collect_tf.yaml   # experiences, statements, skills per seed
+uv run synapse report runs/p2_collect_tf --out reports/phase2/tf.md
+```
+
+Each run's knowledge store is `runs/<name>/<sweep>/seed_<s>/knowledge.db` (SQLite, append-only);
+open it with `synapse.knowledge.base.KnowledgeBase`.
+
 Runs refuse to start from a git tree with uncommitted changes unless
 `reproducibility.allow_dirty_git: true`, in which case the diff is saved with the run.
 
@@ -51,3 +62,4 @@ Runs refuse to start from a git tree with uncommitted changes unless
 | [`RESEARCH_NOTES.md`](RESEARCH_NOTES.md) | literature and hypotheses |
 | [`CHANGELOG.md`](CHANGELOG.md) | changes per version |
 | [`PLAN_PHASE0_1.md`](PLAN_PHASE0_1.md) | environment assessment and Phase 0/1 plan |
+| [`PLAN_PHASE2.md`](PLAN_PHASE2.md) | Phase 2 plan |

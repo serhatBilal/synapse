@@ -234,6 +234,74 @@ def multitask_report(records: Sequence[RunRecord]) -> str:
     return "\n".join(lines)
 
 
+def collect_report(records: Sequence[RunRecord]) -> str:
+    """Phase 2 ``collect`` runs: store contents, model performance, skill outcomes."""
+    runs = [r for r in records if r.experiment == "collect" and r.status == "completed"]
+    if not runs:
+        return ""
+    by_name: dict[str, list[RunRecord]] = defaultdict(list)
+    for r in runs:
+        by_name[r.name].append(r)
+    lines = ["## Experience collection (Phase 2)", ""]
+    for name, rs in sorted(by_name.items()):
+        rs = sorted(rs, key=lambda r: r.seed)
+        seeds = ", ".join(str(r.seed) for r in rs)
+        lines += [
+            f"### {name}",
+            "",
+            f"Seeds: {seeds}. Model: `{rs[0].summary['model']['name']}`.",
+            "",
+            "| store table | rows per seed |",
+            "|---|---|",
+        ]
+        for table in rs[0].summary["store_counts"]:
+            counts = ", ".join(str(r.summary["store_counts"][table]) for r in rs)
+            lines.append(f"| {table} | {counts} |")
+        if "exact_match" in next(iter(rs[0].summary["collection"].values())):
+            lines += [
+                "",
+                "Model exact match from verified experiences (greedy decoding; checked equal to "
+                "the teacher-forced evaluator on the same examples):",
+                "",
+                "| split/task | mean ± std | 95% CI | per seed |",
+                "|---|---|---|---|",
+            ]
+            for key in rs[0].summary["collection"]:
+                if key.startswith(("train/", "val/")):
+                    continue
+                vals = [float(r.summary["collection"][key]["exact_match"]) for r in rs]
+                lines.append(f"| {key} | " + " | ".join(_fmt(aggregate(vals), vals)) + " |")
+        if rs[0].summary.get("skills"):
+            lines += [
+                "",
+                "Skills induced from train-split experiences, validated on val; test and "
+                "test_length are reported only. Status per seed:",
+                "",
+                "| task | candidate | status | val | test | test_length acc. | note |",
+                "|---|---|---|---|---|---|---|",
+            ]
+            for task, entry in rs[0].summary["skills"].items():
+                for i, sk in enumerate(entry["skills"]):
+                    per = [r.summary["skills"][task]["skills"][i] for r in rs]
+                    status = ", ".join(p["status"] for p in per)
+                    val = ", ".join(p["val"] for p in per)
+                    test = ", ".join(str(p.get("test", "-")) for p in per)
+                    tl = ", ".join(
+                        f"{p['test_length_accuracy']:.2f}" if "test_length_accuracy" in p else "-"
+                        for p in per
+                    )
+                    passed_val = all(p["val"].split("/")[0] == p["val"].split("/")[1] for p in per)
+                    note = (
+                        "redundant: equivalent to the approved candidate"
+                        if passed_val and all(p["status"] == "rejected" for p in per)
+                        else ""
+                    )
+                    cand = sk["name"].split(":= ", 1)[1]
+                    lines.append(f"| {task} | {cand} | {status} | {val} | {test} | {tl} | {note} |")
+        lines.append("")
+    return "\n".join(lines)
+
+
 def write_report(paths: Sequence[Path], out: Path) -> Path:
     records = collect_runs(paths)
     if not records:
@@ -256,6 +324,10 @@ def write_report(paths: Sequence[Path], out: Path) -> Path:
             "",
         ]
     # figure names carry the report name, so several reports can share one directory
-    parts += [sequential_report(records, out.parent, out.stem), multitask_report(records)]
+    parts += [
+        sequential_report(records, out.parent, out.stem),
+        multitask_report(records),
+        collect_report(records),
+    ]
     out.write_text("\n".join(p for p in parts if p is not None))
     return out

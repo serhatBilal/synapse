@@ -1,8 +1,8 @@
 # Experiments
 
 Each entry separates **observations** (measured numbers, with run ids) from **interpretation**.
-Full tables (mean ± std, 95% t-interval, per-seed values) and figures are in `reports/phase1/`.
-All Phase 1 results use seeds 42, 123, 456 unless stated otherwise. Three seeds give wide
+Full tables (mean ± std, 95% t-interval, per-seed values) and figures are in `reports/phase1/`
+and `reports/phase2/`. All Phase 1 and 2 results use seeds 42, 123, 456 unless stated otherwise. Three seeds give wide
 intervals; per-seed values are listed to make that visible.
 
 ## ENV-001 — Hardware and numeric-precision characterisation (2026-12-03)
@@ -138,3 +138,48 @@ Interpretation:
   others), so their multitask result cannot be attributed with 3 seeds.
 - lookup is better in multitask (0.62) than alone (0.33, no seed escapes ~0.33 in 2000 steps):
   a possible positive transfer, with high variance across seeds. Not established.
+
+## P2-COLLECT: verified experience collection (2026-12-04)
+
+Question: does the Phase 2 system record, verify and organise experience end to end, reproducibly,
+without leakage? Config `configs/exp/p2_collect_tf.yaml`; sweep
+`runs/p2_collect_tf/20261204T042250964710Z-fb776739` (commit 2e7d688); report
+`reports/phase2/tf.md`. Each seed uses the P1-MT Transformer trained with the same seed
+(checkpoint `step_00008000`, SHA-256 verified on load) and attempts the 14 trained tasks plus
+the 2 held-out compositions: 500 train, 200 val, 200 test, 200 test_length, 200 test_theta
+distinct examples per task where the split exists (fewer for sequence tasks, whose input space is
+small). Skill policy: approve if val n ≥ 100 and accuracy = 1.0.
+
+Observations (identical across seeds unless stated):
+
+- 16,225 experiences per seed, **0 rejected** by the validator; 62 (task, split) sets, 62
+  performance statements; 56,220 provenance edges. About 19 s per seed on the GTX 1650.
+- Greedy-decoding exact match equalled the teacher-forced evaluator's exact match on all 62 sets
+  in all 3 seeds (the run fails otherwise).
+- Model performance on these fresh examples matches P1-MT, e.g. test lookup 0.635 (0.390, 0.930,
+  0.585) vs 0.617 in P1-MT; arith 0.004; held-out compositions ≤ 0.02; every test_length set 0.000.
+- Skill induction (11 string tasks, including the 2 held-out compositions): 11 approved skills
+  (one per task), 4 candidates rejected as redundant equivalents (e.g. `caesar3 then swap_pairs`
+  vs `swap_pairs then caesar3`; `reverse then rotate1` vs `rotate_right1 then reverse`), 0
+  candidates failed validation. Approved skills: val 200/200, test 500/500, test_length 1.00.
+- Every approved skill's provenance trace reaches only train-split experiences, the checkpoint
+  (`step_00008000@<weights digest>`) and the run.
+- Reproducing seed 42 (`synapse reproduce`) gave the identical set of 16,225 experience ids and an
+  identical collection/skill summary.
+
+Interpretation:
+
+- The Phase 2 deliverable works as specified: experiences are recorded with provenance, verified
+  independently of the model, organised into versioned statements and lifecycle-managed skills,
+  and the whole collection is reproducible.
+- **The skill results are not evidence of learning.** The inducer searches a hand-specified
+  primitive set that contains the generator's ops, and it reads the verified outputs (environment
+  feedback), not the model's predictions. Perfect test and test_length scores follow from the
+  construction: programs are length-agnostic. The useful findings are narrower: the inducer
+  discriminates among 9 primitives and 81 two-step programs, and it detects behavioural
+  equivalences.
+- The contrast that EXP-001 must measure fairly is visible: on held-out compositions and longer
+  inputs, the external skill library solves what the network does not (≤ 0.02 and 0.000). Any
+  claim about hybrid learning has to control for the prior built into the primitive set and give
+  every condition equivalent information (spec §9).
+

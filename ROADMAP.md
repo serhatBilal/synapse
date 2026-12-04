@@ -50,10 +50,55 @@ Open findings to follow up (each is a candidate experiment, not yet decided):
 - [ ] Compositional generalisation is zero for held-out pairings
 - [ ] More seeds where variance is high (replay, shift, fib, lookup)
 
-## Phase 2 — Experience and Knowledge System (next)
+Deferred from the Phase 1 plan (`PLAN_PHASE0_1.md`; the user chose to move to Phase 2 and widen
+Phase 1 coverage later):
+
+- [ ] Transformer (M) (d=256, 6 layers) where (S) fails, first on lookup (plan §4.2)
+- [ ] Per-layer weight norms during training (only the global distance to the previous task's
+      weights is recorded) (plan §4.3)
+- [ ] Held-out composition probe inside the sequential experiment (measured only in P1-MT)
+- [ ] Linear recurrences `x_t = a·x_{t-1} + b·x_{t-2}` and the `duplicate` op (only fib and the six
+      listed ops exist)
+- Decision, not a gap: evaluation sets are regenerated deterministically and identified by a
+  SHA-256 digest recorded in every run, instead of being materialised to `.npz` files.
+
+## Phase 2 — Experience and Knowledge System ✅ (2026-12-04)
+
+Plan: `PLAN_PHASE2.md`. Result: `EXPERIMENTS.md` (P2-COLLECT), `reports/phase2/tf.md`.
+
+- [x] Episodic memory: immutable experience records with the spec §6.4 fields, in an
+      append-only SQLite store (UPDATE/DELETE rejected by triggers, tested)
+- [x] Semantic knowledge storage: versioned statements with status, confidence interval,
+      deriving rule and evidence; a `verified` statement must cite verified experiences
+- [x] Experience validation: reference-solver verification, split recomputation (mislabelled
+      test data rejected), provenance completeness
+- [x] Skill data model (spec §6.5 fields) and lifecycle (candidate → validated → approved →
+      deprecated, reject, reverify, revise) enforced as a state machine with an event log
+- [x] Provenance tracking: graph from statements and skills down to experiences, checkpoints
+      (by weights digest) and runs; `trace`
+- [x] Deterministic skill inducer for string families: train-split experiences only
+      (`LeakageError` otherwise), validation on val, test reported only
+- [x] `collect` experiment on the P1-MT Transformer, 3 seeds; reproduction gives the identical
+      set of experience ids; greedy decoding equals teacher-forced exact match on every set
+- [x] 121 tests; ruff and mypy --strict (src and tests) clean
+
+Not done / limitations (each is a candidate for later work):
+
+- [ ] Causal knowledge store (spec §6.5). Not in the Phase 2 list of §14; needs interventions
+      (Phase 4 controller), since co-occurrence alone must not be stored as causation
+- [ ] Inducers for sequence and induction families; skill composition (e.g. building a
+      held-out composition from approved primitive skills)
+- [ ] Statement kinds other than performance (rules, relations) have a schema but no derivation
+      rule yet
+- [ ] Stores are per run; there is no import/merge of knowledge across runs yet (by design for
+      now: no silent contamination of evaluations)
+- [ ] Skill policy is a fixed threshold rule (n ≥ 100, accuracy = 1.0 on val); the controller
+      that decides when to extract/update skills is Phase 4
+
+## Phase 3 — Foundation Model Engine (next)
 
 Not started. See `synapse.md` §14.
 
-## Phases 3–6
+## Phases 4–6
 
 Not started.

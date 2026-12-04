@@ -122,6 +122,15 @@ def test_collect_is_reproducible(tmp_path: Path) -> None:
     assert ids[0] == ids[1] and len(ids[0]) == a.summary["store_counts"]["experiences"]
 
 
+def test_collect_report(tmp_path: Path) -> None:
+    from synapse.evaluation.report import write_report
+
+    res = _run(tmp_path, "obs", "collect", COLLECT)
+    text = write_report([res.run_dir.parent], tmp_path / "r.md").read_text()
+    assert "## Experience collection (Phase 2)" in text
+    assert "| transform/reverse | reverse | approved |" in text
+
+
 def test_collect_observation_only(tmp_path: Path) -> None:
     res = _run(tmp_path, "obs", "collect", COLLECT)
     s = res.summary
