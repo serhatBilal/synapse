@@ -1,0 +1,55 @@
+# Phase 3 deliverable: the selected foundation model connected to SYNAPSE.
+# Base 3-shot evaluation -> LoRA adaptation on train-split prompts of the 14 Phase 1 training
+# tasks -> adapted evaluation on the same prompts. The two held-out compositions are never
+# trained on (transfer/interference controls), as in P1-MT. Every answer is an experience,
+# verified by the reference solvers. Model chosen by P3-PROBE (EXPERIMENTS.md).
+name: p3_adapt
+experiment: fm_adapt
+description: Base vs LoRA-adapted foundation model on the SYNAPSE task suite; experiences and statements.
+device: {device: cuda, precision: fp32}
+reproducibility: {seeds: [42, 123, 456], deterministic: true, allow_dirty_git: false}
+tracking: {mlflow: true, mlflow_uri: "sqlite:///mlruns.db"}
+checkpoint: {every_n_steps: null, keep_last: 1}
+params:
+  model: qwen2.5-0.5b
+  precision: fp32
+  shots: 3
+  examples: {val: 100, test: 100, test_length: 100, test_theta: 100}
+  max_new_tokens: 32
+  batch_size: 16
+  consistency_prompts: 16
+  lora: {r: 8, alpha: 16, dropout: 0.0, target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]}
+  adaptation: {steps: 300, batch_size: 8, lr: 5.0e-4, warmup_steps: 20, grad_clip: 1.0, max_seq_len: 512, gradient_checkpointing: true, log_every: 25}
+  adapt_tasks:
+    - transform/reverse
+    - transform/caesar3
+    - transform/rotate1
+    - transform/swap_pairs
+    - transform/sort
+    - compose/reverse.caesar3
+    - compose/caesar3.rotate1
+    - compose/rotate1.swap_pairs
+    - compose/swap_pairs.reverse
+    - sequence/arith
+    - sequence/geom
+    - sequence/fib
+    - induction/shift
+    - induction/lookup
+  tasks:
+    - {family: transform, op: reverse}
+    - {family: transform, op: caesar3}
+    - {family: transform, op: rotate1}
+    - {family: transform, op: swap_pairs}
+    - {family: transform, op: sort}
+    - {family: compose, outer: reverse, inner: caesar3}
+    - {family: compose, outer: caesar3, inner: rotate1}
+    - {family: compose, outer: rotate1, inner: swap_pairs}
+    - {family: compose, outer: swap_pairs, inner: reverse}
+    - {family: sequence, rule: arith, holdout_theta: [3, 7]}
+    - {family: sequence, rule: geom, holdout_theta: [5, 11]}
+    - {family: sequence, rule: fib}
+    - {family: induction, rule: shift, holdout_theta: [4, 9]}
+    - {family: induction, rule: lookup}
+    # never trained on: transfer / interference controls
+    - {family: compose, outer: rotate1, inner: reverse}
+    - {family: compose, outer: caesar3, inner: swap_pairs}
